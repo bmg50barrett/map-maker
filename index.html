@@ -87,8 +87,20 @@
   .actions { display: flex; flex-wrap: wrap; gap: 10px; }
   .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 6px 14px; background: var(--quote-fill); border-top: var(--stroke-section) solid var(--gold); border-bottom: var(--stroke-section) solid var(--gold); }
   .notice[hidden] { display: none; }
-  .map-name { margin: 0; padding: 0; border: 0; font-size: 30px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
-  .map-name:empty { display: none; }
+  /* Share, as in Dungeon Drafter: a square holding only the share mark, and a card that fades away once the link is copied */
+  button.share { display: grid; place-items: center; width: var(--tap); padding: 0; }
+  .share svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .share-toast {
+    position: fixed; top: 50%; left: 50%; z-index: 20; transform: translate(-50%, -50%); margin: 0; padding: 18px 26px; pointer-events: none;
+    font-family: var(--font-display); font-size: 22px; color: var(--heading); background: var(--paper);
+    border: var(--stroke-frame-outer) solid var(--gold); outline: var(--stroke-frame-inner) solid var(--gold); outline-offset: calc(-1 * var(--space-frame-inset));
+  }
+  .share-toast[hidden] { display: none; }
+  .share-toast.fading { animation: shareToastFade 1s ease-in forwards; }
+  @keyframes shareToastFade { from { opacity: 1; } to { opacity: 0; } }
+  /* the map's name in the middle, the zoom buttons at the right, under the main buttons */
+  .map-head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 0 16px; }
+  .map-name { grid-column: 2; margin: 0; padding: 0; border: 0; font-size: 30px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
 
   /* the map: Fit shows all of it; zoomed in, it scrolls inside its own box, so the page never grows */
   .map-box { flex: 1; min-width: 0; display: grid; max-height: 80vh; overflow: auto; }
@@ -112,7 +124,7 @@
   .status { flex: 1; min-width: 12em; text-align: center; }
 
   .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 10px; border-top: var(--stroke-section) solid var(--gold); }
-  .zoom { display: flex; align-items: center; gap: 10px; }
+  .zoom { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; }
   .zoom button { min-width: var(--tap); }
 
   /* where the window has room for it, the page is exactly as tall as the window: the settings scroll on their own, and the
@@ -130,10 +142,14 @@
     .stage { padding: 16px; }
     .sheet { padding: 20px 14px; }
     .status { order: -1; flex-basis: 100%; min-height: 1.4em; }
+    .map-head { grid-template-columns: minmax(0, 1fr) auto; }
+    .map-name { grid-column: 1; text-align: left; }
+    .zoom { grid-column: 2; }
   }
   @media print {
-    .settings, .sheet-top, .notice, .status, .controls { display: none !important; }
-    .app { display: block; }
+    .settings, .sheet-top, .notice, .zoom, .status, .controls, .share-toast { display: none !important; }
+    .app, .map-head { display: block; }
+    .map-name { text-align: center; }
     .stage, .sheet { padding: 0; }
     .frame, .sheet { border: 0; }
     .map-box { display: block; max-height: none; overflow: visible; }
@@ -213,6 +229,7 @@
         <div class="sheet-top">
           <div class="title"><h1>Map Maker</h1><span class="chit" title="Work in progress: more is on the way">WIP</span></div>
           <div class="actions">
+            <button type="button" class="outline share" id="share" title="Share: copy a link to this map" aria-label="Share: copy a link to this map"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button>
             <button type="button" class="outline" id="undo">Undo</button>
             <button type="button" class="outline" id="redo">Redo</button>
             <button type="button" class="click" id="new">New Map</button>
@@ -222,22 +239,25 @@
           <button type="button" class="link-btn" id="goBack">Go back to my map</button>
           <button type="button" class="link-btn" id="keep">Keep this one instead</button></div>
         <p class="notice" id="notice" role="status" hidden></p>
-        <h2 class="map-name" id="mapName"></h2>
-        <div class="map-box" id="mapBox"></div>
-        <div class="controls">
-          <button type="button" class="outline" id="copyLink">Copy map link</button>
-          <button type="button" class="outline" id="print">Print</button>
-          <p class="hint status" id="status" aria-live="polite"></p>
+        <div class="map-head">
+          <h2 class="map-name" id="mapName"></h2>
           <div class="zoom" role="group" aria-label="Zoom">
             <button type="button" class="outline" id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
             <button type="button" class="outline" id="zoomFit" title="Show the whole map">Fit</button>
             <button type="button" class="outline" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
           </div>
         </div>
+        <div class="map-box" id="mapBox"></div>
+        <div class="controls">
+          <button type="button" class="outline" id="print">Print</button>
+          <p class="hint status" id="status" aria-live="polite"></p>
+        </div>
       </div>
     </div>
   </main>
 </div>
+
+<div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden>Link has been copied to the clipboard</div>
 
 <script src="map.js"></script>
 <script>
@@ -523,9 +543,13 @@ $('new').onclick = () => {
   commit(HexMap.create(map.cols, map.rows));
   if (had) say('A new map, the same size. Undo brings back the last one.');
 };
-function flash(id, text, back) { $(id).textContent = text; setTimeout(() => { $(id).textContent = back; }, 1500); }
-$('copyLink').onclick = () => navigator.clipboard.writeText(location.href.split('#')[0] + HexMap.toLink(map))
-  .then(() => flash('copyLink', 'Link copied', 'Copy map link'), () => say('The browser did not allow copying.'));
+$('share').onclick = () => navigator.clipboard.writeText(location.href.split('#')[0] + HexMap.toLink(map)).then(() => {
+  const toast = $('shareToast');
+  toast.classList.remove('fading'); toast.hidden = false;
+  void toast.offsetWidth; // (restart the fade when Share is pressed again before it ends)
+  toast.classList.add('fading');
+}, () => say('The browser did not allow copying.'));
+$('shareToast').addEventListener('animationend', e => { e.target.hidden = true; e.target.classList.remove('fading'); });
 $('print').onclick = () => window.print();
 
 // ---------- a map from a link ----------

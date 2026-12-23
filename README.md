@@ -11,7 +11,7 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 - **Towns and dungeons:** one marker to a hex, on top of the terrain. Name, rename and remove them in the list on the left.
 - **Erase** clears a hex. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change, New Map included. A drag is one step.
 - **Keyboard:** with the map focused, the arrow keys move and Enter marks the hex.
-- **Copy map link** makes a link that holds the whole map. The map is also kept on the device as you work. Opening someone's link keeps your own map until you choose between them.
+- **Share** (the button at the top) copies a link that holds the whole map. The map is also kept on the device as you work. Opening someone's link keeps your own map until you choose between them.
 - **Fit** shows the whole map with nothing to scroll. Zoomed in, the map scrolls inside its own box.
 - **Print** prints the map alone.
 
