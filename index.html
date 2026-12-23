@@ -13,14 +13,49 @@
   body { font-family: var(--font-text); font-size: 17px; line-height: 1.4; color: var(--ink); background: var(--stock); -webkit-font-smoothing: antialiased; }
   .hidden { display: none !important; }
 
-  /* two panes, like the other tools: the settings on the left, the map in the double gold frame on the right */
-  .app { display: grid; grid-template-columns: 440px minmax(0, 1fr); min-height: calc(100vh - var(--suite-bar)); }
-  .settings, .map-box { scrollbar-width: thin; scrollbar-color: var(--write-in) transparent; }
-  .settings { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; background: var(--paper); border-right: 1px solid var(--tint); }
-  .stage { min-width: 0; padding: 16px 20px; background: var(--paper); }
+  /* two panes, like the other tools: the settings on the left, in columns that fold as Dungeon Drafter's do; the map in the double gold frame on the right */
+  .app { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: calc(100vh - var(--suite-bar)); }
+  .blades, .blade-body, .map-box { scrollbar-width: thin; scrollbar-color: var(--write-in) transparent; }
+  .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; max-width: min(80vw, 100vw - 440px); background: var(--stock); border-right: 1px solid var(--tint); }
+  .stage { container-type: inline-size; min-width: 0; padding: 16px 20px; background: var(--paper); }
 
   h1 { margin: 0; padding: 0; white-space: nowrap; font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; color: var(--heading); }
   h2 { margin: 0 0 12px; padding-bottom: 6px; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--heading); border-bottom: var(--stroke-section) solid var(--gold); }
+
+  /* The columns ("blades"), as in Dungeon Drafter. The open ones stand side by side in their usual order; the folded ones stack
+     in one narrow bar at the left, so folding a column gives its room to the map. */
+  .blades { display: grid; grid-template-columns: repeat(6, auto); grid-template-rows: repeat(5, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
+  .blade { --wide: 320px; display: flex; flex-direction: column; width: var(--wide); min-height: 0; overflow: hidden; border-left: 1px solid var(--tint); grid-row: 1 / -1; transition: width 0.22s ease; }
+  .blade[data-blade='map'] { --wide: 268px; } /* (little in it, so it takes less of the map's room) */
+  .blade:nth-child(1) { grid-column: 2; }
+  .blade:nth-child(2) { grid-column: 3; }
+  .blade:nth-child(3) { grid-column: 4; }
+  .blade:nth-child(4) { grid-column: 5; }
+  .blade:nth-child(5) { grid-column: 6; }
+  .blade.collapsed { grid-row: auto; grid-column: 1; width: 48px; border-left: 0; }
+  .blade-head { margin: 0 16px; padding: 0; }
+  .blade-toggle {
+    display: flex; align-items: center; width: 100%; min-height: 56px; margin: 0; padding: 8px 0 6px; font: inherit; line-height: 1.1; text-align: left;
+    color: var(--heading); background: none; border: 0; cursor: pointer; animation: bladeTitleA 0.25s ease;
+  }
+  .blade-toggle:hover { color: var(--ink); }
+  .blade-toggle:focus-visible { outline-offset: -2px; }
+  .blade-icon { flex: none; width: 22px; height: 22px; margin-right: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+  .blade-chevron { flex: none; width: 14px; height: 14px; margin-left: auto; color: var(--muted); }
+  /* the body keeps its full width while the column slides, so the text never reflows */
+  .blade-body { position: relative; flex: 1; min-width: var(--wide); min-height: 0; overflow-y: auto; padding: 20px 16px 28px; transition: opacity 0.2s ease 0.05s, visibility 0s; }
+  .blade.collapsed .blade-body { flex: none; height: 0; padding: 0; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.15s ease, visibility 0s 0.22s; }
+  .blade.collapsed .blade-head { flex: 1; min-height: 0; margin: 0; border-bottom: 0; }
+  .blade.collapsed .blade-toggle { flex-direction: column; gap: 14px; height: 100%; padding: 14px 0; animation-name: bladeTitleB; } /* (another name, so the fade starts again at each change) */
+  .blade.collapsed .blade-title { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .blade.collapsed .blade-chevron { order: -2; transform: rotate(180deg); margin-left: 0; }
+  .blade.collapsed .blade-icon { order: -1; margin-right: 0; }
+  @keyframes bladeTitleA { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes bladeTitleB { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .blade, .blade-body, .blade.collapsed .blade-body { transition: none; }
+    .blade-toggle, .blade.collapsed .blade-toggle { animation: none; }
+  }
 
   .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 14px; }
   label.field { position: relative; display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -100,7 +135,14 @@
   @keyframes shareToastFade { from { opacity: 1; } to { opacity: 0; } }
   /* the hex under the pointer at the left, the map's name in the middle, the zoom buttons at the right, under the main buttons */
   .map-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 0 16px; }
-  .map-name { grid-column: 2; margin: 0; padding: 0; border: 0; font-size: 30px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+  /* the name is typed into right here: a field that looks like a title, as wide as the hidden copy of its text beside it */
+  .map-name { grid-column: 2; display: grid; min-width: 0; max-width: 100%; margin: 0; padding: 0; border: 0; font-size: 30px; line-height: 1.1; }
+  .map-name > * { grid-area: 1 / 1; min-width: 0; padding: 4px 10px; font: inherit; line-height: inherit; }
+  .map-name span { visibility: hidden; min-width: 5em; white-space: pre; overflow: hidden; border: 1px solid transparent; }
+  .map-name input[type=text] { width: 100%; height: 100%; color: var(--heading); text-align: center; text-overflow: ellipsis; background: transparent; border-color: transparent; cursor: text; }
+  .map-name input[type=text]:hover { border-color: var(--write-in); }
+  .map-name input[type=text]:focus { background: var(--field); border-color: var(--wine); }
+  .map-name input::placeholder { color: var(--muted); opacity: 0.75; }
 
   /* the map: Fit shows all of it; zoomed in, it scrolls inside its own box, so the page never grows */
   .map-box { flex: 1; min-width: 0; display: grid; max-height: 80vh; overflow: auto; }
@@ -128,31 +170,42 @@
   .zoom { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 10px; }
   .zoom button { min-width: var(--tap); }
 
-  @media (max-width: 1250px) { /* (no room for all three in one row: the hex goes on a line of its own) */
-    .status { grid-column: 1 / -1; grid-row: 2; }
+  @container (max-width: 740px) { /* (no room for all three in one row: the name goes above the other two) */
     .map-head { grid-template-columns: minmax(0, 1fr) auto; }
-    .map-name { grid-column: 1; text-align: left; }
-    .zoom { grid-column: 2; }
+    .map-name { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+    .status { grid-row: 2; }
+    .zoom { grid-column: 2; grid-row: 2; }
   }
-  /* where the window has room for it, the page is exactly as tall as the window: the settings scroll on their own, and the
+  /* where the window has room for it, the page is exactly as tall as the window: each column scrolls on its own, and the
      map's box takes the height that is left */
   @media screen and (min-width: 901px) and (min-height: 560px) {
     .app { height: calc(100vh - var(--suite-bar)); min-height: 0; grid-template-rows: minmax(0, 1fr); }
-    .settings { overflow-y: auto; }
     .stage { min-height: 0; }
     .sheet { height: 100%; min-height: 0; }
     .map-box { min-height: 0; max-height: none; }
   }
   @media (max-width: 900px) {
     .app { grid-template-columns: minmax(0, 1fr); }
-    .settings { border-right: 0; border-bottom: 1px solid var(--tint); }
+    /* the columns stack, and fold like an accordion */
+    .panel { max-width: none; border-right: 0; }
+    .blades { display: block; overflow: visible; }
+    .blade, .blade.collapsed { width: auto; overflow: visible; border-left: 0; border-bottom: 1px solid var(--tint); transition: none; }
+    .blade-body { min-width: 0; overflow: visible; }
+    .blade.collapsed .blade-body { display: none; }
+    .blade-chevron { transform: rotate(90deg); }
+    .blade.collapsed .blade-head { margin: 0 16px; border-bottom: var(--stroke-section) solid var(--gold); }
+    .blade.collapsed .blade-toggle { flex-direction: row; gap: 0; height: auto; padding: 8px 0 6px; }
+    .blade.collapsed .blade-title { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
+    .blade.collapsed .blade-chevron { order: 0; transform: rotate(-90deg); margin-left: auto; }
+    .blade.collapsed .blade-icon { order: 0; margin-right: 10px; }
     .stage { padding: 16px; }
     .sheet { padding: 20px 14px; }
   }
   @media print {
-    .settings, .sheet-top, .notice, .zoom, .status, .share-toast { display: none !important; }
+    .panel, .sheet-top, .notice, .zoom, .status, .share-toast { display: none !important; }
     .app, .map-head { display: block; }
-    .map-name { text-align: center; }
+    .stage { container-type: normal; }
+    .map-name:has(input:placeholder-shown) { display: none; }
     .stage, .sheet { padding: 0; }
     .frame, .sheet { border: 0; }
     .map-box { display: block; max-height: none; overflow: visible; }
@@ -180,55 +233,91 @@
   </div>
 </header>
 <div class="app">
-  <aside class="settings">
-    <section>
-      <h2>Map</h2>
-      <div class="grid">
-        <label class="field">Name
-          <input type="text" id="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="A name for the map"></label>
-        <div>
-          <div class="size-row">
-            <label class="field" for="cols"><span>Columns<button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Columns and Rows">i</button></span>
-              <input type="number" id="cols" min="1" max="60" step="1" value="10" inputmode="numeric" aria-describedby="sizeError"></label>
-            <label class="field" for="rows"><span>Rows</span>
-              <input type="number" id="rows" min="1" max="60" step="1" value="10" inputmode="numeric" aria-describedby="sizeError"></label>
+  <aside class="panel">
+    <!-- the settings, in columns ("blades") that each fold to a small tab, as in Dungeon Drafter -->
+    <div class="blades">
+      <section class="blade" id="blade-map" data-blade="map">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-map-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l5 8-5 8H7l-5-8z"/></svg>
+          <span class="blade-title">Map</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-map-body">
+          <div class="grid">
+            <label class="field">Name
+              <input type="text" id="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="A name for the map"></label>
+            <div>
+              <div class="size-row">
+                <label class="field" for="cols"><span>Columns<button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Columns and Rows">i</button></span>
+                  <input type="number" id="cols" min="1" max="60" step="1" value="10" inputmode="numeric" aria-describedby="sizeError"></label>
+                <label class="field" for="rows"><span>Rows</span>
+                  <input type="number" id="rows" min="1" max="60" step="1" value="10" inputmode="numeric" aria-describedby="sizeError"></label>
+              </div>
+              <p class="error" id="sizeError" role="alert"></p>
+            </div>
           </div>
-          <p class="error" id="sizeError" role="alert"></p>
         </div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Mark</h2>
-      <fieldset class="field chip-group" style="margin-top:0">
-        <legend><span>Terrain<button type="button" class="info" aria-controls="terrainTip" aria-expanded="false" aria-label="About Terrain">i</button></span> <span class="legend-links"><button type="button" class="link-btn" id="fill">Fill blank hexes</button></span></legend>
-        <div class="chips" id="terrainChips"></div>
-      </fieldset>
-      <fieldset class="field chip-group">
-        <legend><span>Places and erasing<button type="button" class="info" aria-controls="placeTip" aria-expanded="false" aria-label="About Places and erasing">i</button></span></legend>
-        <div class="chips" id="placeChips"></div>
-      </fieldset>
-    </section>
-
-    <section>
-      <h2>Towns</h2>
-      <p class="hint" id="no-town">No towns yet. Choose Town above, then click a hex.</p>
-      <ul class="places" id="list-town"></ul>
-    </section>
-    <section>
-      <h2>Dungeons</h2>
-      <p class="hint" id="no-dungeon">No dungeons yet. Choose Dungeon above, then click a hex.</p>
-      <ul class="places" id="list-dungeon"></ul>
-    </section>
-    <section>
-      <h2>Points of Interest</h2>
-      <p class="hint" id="no-poi">No points of interest yet. Choose POI above, then click a hex.</p>
-      <ul class="places" id="list-poi"></ul>
-    </section>
+      </section>
+      <section class="blade" id="blade-mark" data-blade="mark">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-mark-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M13 7l4 4"/></svg>
+          <span class="blade-title">Mark</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-mark-body">
+          <fieldset class="field chip-group" style="margin-top:0">
+            <legend><span>Terrain<button type="button" class="info" aria-controls="terrainTip" aria-expanded="false" aria-label="About Terrain">i</button></span> <span class="legend-links"><button type="button" class="link-btn" id="fill">Fill blank hexes</button></span></legend>
+            <div class="chips" id="terrainChips"></div>
+          </fieldset>
+          <fieldset class="field chip-group">
+            <legend><span>Places<button type="button" class="info" aria-controls="placeTip" aria-expanded="false" aria-label="About Places">i</button></span></legend>
+            <div class="chips" id="placeChips"></div>
+          </fieldset>
+          <fieldset class="field chip-group">
+            <legend><span>Erasing<button type="button" class="info" aria-controls="eraseTip" aria-expanded="false" aria-label="About Erasing">i</button></span></legend>
+            <div class="chips" id="eraseChips"></div>
+          </fieldset>
+        </div>
+      </section>
+      <section class="blade" id="blade-town" data-blade="town">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-town-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V11l9-8 9 8v10z"/><path d="M10 21v-6h4v6"/></svg>
+          <span class="blade-title">Towns</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-town-body">
+          <p class="hint" id="no-town">No towns yet. Choose Town under Mark, then click a hex.</p>
+          <ul class="places" id="list-town"></ul>
+        </div>
+      </section>
+      <section class="blade" id="blade-dungeon" data-blade="dungeon">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-dungeon-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V4h4v3h3V4h4v3h3V4h4v17z"/><path d="M9 21v-5a3 3 0 0 1 6 0v5"/></svg>
+          <span class="blade-title">Dungeons</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-dungeon-body">
+          <p class="hint" id="no-dungeon">No dungeons yet. Choose Dungeon under Mark, then click a hex.</p>
+          <ul class="places" id="list-dungeon"></ul>
+        </div>
+      </section>
+      <section class="blade" id="blade-poi" data-blade="poi">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-poi-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C9 17 5 14 5 9a7 7 0 0 1 14 0c0 5-4 8-7 13z"/><path d="M12 7l2 2-2 2-2-2z"/></svg>
+          <span class="blade-title">Points of Interest</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-poi-body">
+          <p class="hint" id="no-poi">No points of interest yet. Choose POI under Mark, then click a hex.</p>
+          <ul class="places" id="list-poi"></ul>
+        </div>
+      </section>
+    </div>
 
     <p class="info-tip" id="sizeTip" role="tooltip">How many hexes across and down, 1 to 60 each. Hexes keep their numbers when the size changes; a smaller map cuts off what is outside it, and Undo brings that back.</p>
     <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
-    <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b> and <b>POI</b> (point of interest) put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it. <b>Erase</b> clears a hex of its terrain and its marker.</p>
+    <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b> and <b>POI</b> (point of interest) put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
+    <p class="info-tip" id="eraseTip" role="tooltip"><b>Erase</b> clears a hex of its terrain and its marker. Click a hex, or hold and drag the mouse over many.</p>
   </aside>
 
   <main class="stage">
@@ -250,7 +339,7 @@
         <p class="notice" id="notice" role="status" hidden></p>
         <div class="map-head">
           <p class="hint status" id="status" aria-live="polite"></p>
-          <h2 class="map-name" id="mapName"></h2>
+          <h2 class="map-name"><span id="titleSize" aria-hidden="true"></span><input type="text" id="mapName" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Untitled map" aria-label="Name of the map" title="Click to rename the map"></h2>
           <div class="zoom" role="group" aria-label="Zoom">
             <button type="button" class="outline" id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
             <button type="button" class="outline" id="zoomFit" title="Show the whole map">Fit</button>
@@ -319,7 +408,8 @@ const hexIcon = inner => `<svg viewBox="-52 -46 104 92" aria-hidden="true">${inn
 const terrainHex = k => `<polygon class="cell" points="${POINTS}" style="fill:var(--${k})"/><g class="art" style="color:var(--${k}-mark)">${HexMap.TERRAINS[k].art}</g>`;
 const chip = (value, label, icon) => `<label class="chip"><input type="radio" name="brush" value="${value}"><span class="chip-body">${hexIcon(icon)}${esc(label)}</span></label>`;
 $('terrainChips').innerHTML = Object.entries(HexMap.TERRAINS).map(([k, t]) => chip(k, t.label, terrainHex(k))).join('');
-$('placeChips').innerHTML = Object.entries(HexMap.PLACES).map(([k, p]) => chip(k, p.label, `<polygon class="cell" points="${POINTS}"/>${marker(k)}`)).join('') + chip('erase', 'Erase', `<polygon class="cell" points="${POINTS}" stroke-dasharray="9 7"/>`);
+$('placeChips').innerHTML = Object.entries(HexMap.PLACES).map(([k, p]) => chip(k, p.label, `<polygon class="cell" points="${POINTS}"/>${marker(k)}`)).join('');
+$('eraseChips').innerHTML = chip('erase', 'Erase', `<polygon class="cell" points="${POINTS}" stroke-dasharray="9 7"/>`);
 document.querySelector('input[name="brush"]').checked = true;
 const brush = () => document.querySelector('input[name="brush"]:checked').value;
 const isTerrain = b => !!HexMap.TERRAINS[b];
@@ -330,7 +420,19 @@ function fillState() {
 document.addEventListener('change', e => { if (e.target.name === 'brush') fillState(); });
 $('fill').onclick = () => commit(HexMap.fillBlank(map, brush()));
 
-$('name').addEventListener('change', () => commit({ ...map, name: $('name').value.replace(/\s+/g, ' ').trim() }));
+// The map's name is typed in the Map column or straight into the title over the map.
+const sizeTitle = () => { $('titleSize').textContent = $('mapName').value || $('mapName').placeholder; };
+$('mapName').addEventListener('input', sizeTitle);
+for (const id of ['name', 'mapName']) {
+  $(id).addEventListener('change', () => {
+    const name = $(id).value.replace(/\s+/g, ' ').trim();
+    if (name === map.name) { $(id).value = name; sizeTitle(); } else commit({ ...map, name });
+  });
+  $(id).addEventListener('keydown', e => {
+    if (e.key === 'Escape') { $(id).value = map.name; sizeTitle(); }
+    if (e.key === 'Escape' || e.key === 'Enter') $(id).blur();
+  });
+}
 function changeSize() {
   const cols = Number($('cols').value), rows = Number($('rows').value);
   const bad = !HexMap.isSize(cols) || !HexMap.isSize(rows);
@@ -370,13 +472,48 @@ for (const list of document.querySelectorAll('.places')) {
     // Only the label is redrawn: this fires while focus moves on, perhaps to the next name, so the list must stay as it is.
     past.push(map); future = []; map = next; say(''); save(); drawPlaces(); buttons();
     e.target.closest('li').querySelector('button').setAttribute('aria-label', `Remove ${place.name}`);
+    if ($('status').textContent) $('status').textContent = describe(cursor);
   });
   list.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); svg.focus({ preventScroll: true }); } });
   list.addEventListener('click', e => { if (e.target.matches('button')) commit(HexMap.removePlace(map, ...placeRow(e.target))); });
 }
+/** Go to a marker's name in its list. */
 function editPlace(col, row) {
   const input = document.querySelector(`.places li[data-col="${col}"][data-row="${row}"] input`);
-  if (input) { input.focus(); input.select(); }
+  if (!input) return;
+  // (the column may still be sliding open: scroll only its own body, or the browser would shift the half-open column)
+  input.focus({ preventScroll: true }); input.select();
+  const body = input.closest('.blade-body'), li = input.closest('li').getBoundingClientRect(), b = body.getBoundingClientRect();
+  if (li.top < b.top || li.bottom > b.bottom) body.scrollTop += li.top - b.top - b.height / 2;
+}
+
+// ---------- the columns: each folds to a tab at the left, and what was chosen is remembered ----------
+const BLADES_KEY = 'mapMaker.columns'; // { column: true (opened by hand) or false (folded by hand) }
+const OPEN_AT_FIRST = ['map', 'mark'];
+let byHand = {};
+try { const kept = JSON.parse(localStorage.getItem(BLADES_KEY)); if (kept && typeof kept === 'object') byHand = kept; } catch (err) { /* start as on a first visit */ }
+let openedForYou = null; // the list opened by placing or clicking a marker, not by hand
+const bladeOpen = name => !$('blade-' + name).classList.contains('collapsed');
+function setBlade(name, open) {
+  const el = $('blade-' + name), toggle = el.querySelector('.blade-toggle');
+  el.classList.toggle('collapsed', !open);
+  toggle.setAttribute('aria-expanded', String(open));
+  toggle.title = `${open ? 'Collapse' : 'Expand'} ${el.querySelector('.blade-title').textContent}`;
+}
+for (const el of document.querySelectorAll('.blade')) {
+  const name = el.dataset.blade;
+  setBlade(name, byHand[name] ?? OPEN_AT_FIRST.includes(name));
+  el.querySelector('.blade-toggle').addEventListener('click', () => {
+    byHand[name] = !bladeOpen(name);
+    if (openedForYou === name) openedForYou = null;
+    setBlade(name, byHand[name]);
+    try { localStorage.setItem(BLADES_KEY, JSON.stringify(byHand)); } catch (err) { /* storage can be blocked */ }
+  });
+}
+/** Open a marker's list so it can be named, and fold the last list opened this way, so they do not pile up. */
+function openList(kind) {
+  if (openedForYou && openedForYou !== kind) { setBlade(openedForYou, false); openedForYou = null; }
+  if (!bladeOpen(kind)) { setBlade(kind, true); openedForYou = kind; }
 }
 
 // ---------- drawing ----------
@@ -456,7 +593,7 @@ document.querySelector('.frame').addEventListener('wheel', e => {
   if (stroke || !e.deltaY) return;
   const pixels = e.deltaY * [1, 33, 400][e.deltaMode]; // (some mice report lines or pages)
   let z = zoom * Math.exp(-Math.max(-120, Math.min(120, pixels)) * 0.0016);
-  if ((zoom - 1) * (z - 1) < 0) z = 1; // (passing Fit stops there for a moment, so it is easy to come back to)
+  if ((zoom - 1) * (z - 1) < 0 || Math.abs(z - 1) < 1e-6) z = 1; // (passing Fit stops there for a moment, so it is easy to come back to)
   setZoom(z, { x: e.clientX, y: e.clientY });
 }, { passive: false });
 $('zoomIn').onclick = () => setZoom(zoom * 1.25); $('zoomOut').onclick = () => setZoom(zoom / 1.25); $('zoomFit').onclick = () => setZoom(1);
@@ -466,7 +603,7 @@ window.addEventListener('resize', fit);
 
 function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; fillState(); }
 function render() {
-  $('name').value = map.name; $('mapName').textContent = map.name;
+  $('name').value = map.name; $('mapName').value = map.name; sizeTitle();
   $('cols').value = map.cols; $('rows').value = map.rows; $('sizeError').textContent = '';
   for (const id of ['cols', 'rows']) $(id).removeAttribute('aria-invalid');
   svg.setAttribute('aria-label', `Hex map, ${map.cols} columns by ${map.rows} rows. Arrow keys move, Enter marks the hex.`);
@@ -491,9 +628,14 @@ function mark({ col, row }) {
   drawHex(col, row);
   if (map.places !== before.places) drawPlaces();
 }
+/** Place a marker, or go to the one already there. A new one opens its list to be named, unless you folded that list yourself. */
 function placeMarker({ col, row }, edit) {
-  commit(HexMap.addPlace(map, brush(), col, row));
-  if (edit) editPlace(col, row);
+  const there = HexMap.placeAt(map, col, row);
+  if (!there) commit(HexMap.addPlace(map, brush(), col, row));
+  if (!edit) return;
+  const { kind } = there || HexMap.placeAt(map, col, row);
+  if (there || byHand[kind] !== false) openList(kind);
+  if (bladeOpen(kind)) editPlace(col, row);
 }
 const point = e => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
 const under = p => HexMap.hexAt(map, p.x, p.y, R);
@@ -510,6 +652,7 @@ function wireMap() {
   svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'application'); svg.setAttribute('aria-describedby', 'status');
   $('mapBox').append(svg);
   svg.addEventListener('pointerdown', e => {
+    if (document.activeElement.matches('input[type=text], input[type=number]')) document.activeElement.blur(); // (a name being typed is its own undo step, before this one)
     if (e.pointerType !== 'mouse' || e.button !== 0 || isPlace(brush())) return;
     const p = point(e);
     stroke = { before: map, p };

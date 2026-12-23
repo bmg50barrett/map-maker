@@ -7,8 +7,10 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 ## What it does
 
 - **Size:** columns and rows, 1 to 60 each, 10 x 10 to start. Hexes are flat-topped and numbered by column and row (0304 is column 3, row 4). They keep their numbers when the size changes; a smaller map cuts off what is outside it.
+- **Columns:** Map, Mark, Towns, Dungeons and Points of Interest each fold to a tab at the left, as in Dungeon Drafter. A marker's list opens when you place or click one; a list you folded yourself stays folded when you place more.
+- **Name:** in the Map column, or click the title over the map.
 - **Terrain:** grassland, forest, hills, mountains, swamp, desert, snow, water; one to a hex. Click, or drag with a mouse; tap on a touch screen. **Fill blank hexes** gives the chosen terrain to every hex that has none.
-- **Towns, dungeons and points of interest (POIs):** one marker to a hex, on top of the terrain. Name, rename and remove them in the list on the left.
+- **Towns, dungeons and points of interest (POIs):** one marker to a hex, on top of the terrain. Name, rename and remove them in their lists.
 - **Erase** clears a hex. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change, New Map included. A drag is one step.
 - **Keyboard:** with the map focused, the arrow keys move and Enter marks the hex.
 - **Share** (the button at the top) copies a link that holds the whole map. The map is also kept on the device as you work. Opening someone's link keeps your own map until you choose between them.
