@@ -1,0 +1,263 @@
+/*
+ * aeldara.css: the house style shared by Duckweed's D&D Tools (Dungeon Drafter, Encounter Roller, Loot Generator).
+ * The fonts, both themes as custom properties, the type and strokes, and the shared top bar. Each tool keeps an
+ * identical copy beside its own fonts/ folder, so it works offline; Dungeon-Maker holds the original, and each
+ * tool's tests check that its copy has not drifted from it.
+ *
+ * Two themes: Parchment (the default, like a printed page) and Lamplight (a dim-room screen theme: leather and gilt),
+ * kept on <html data-theme> by aeldara.js. Wine and gold are the only accents. Corners are square, nothing is set in
+ * all caps (small caps instead), nothing casts a shadow, and everything pressed or typed in is the same 44px tall.
+ */
+
+/* ---- type: the brand's three typefaces, kept in fonts/ (open fonts, SIL OFL: see the licenses beside them) ---- */
+/* Latin letters only (all of English and the accents of Western Europe); anything else falls back to Georgia. Crimson Pro
+   is one variable file per style, so 400 to 700 come from it. */
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('fonts/CrimsonPro-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('fonts/CrimsonPro-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/IMFellEnglish-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/IMFellEnglish-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'IM Fell English SC';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/IMFellEnglishSC-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---- colors: Parchment (default) and Lamplight ([data-theme='dark']) ---------------- */
+
+:root,
+[data-theme='parchment'] {
+  --locked: color-mix(in srgb, var(--wine) 14%, var(--field)); /* inputs another setting has taken over */
+  color-scheme: light;
+  --paper: #f4ecd9; /* the sheet: panels, the frame round the output */
+  --stock: #f4ecd9; /* the ground behind the sheet */
+  --sheet: #fbf7ec; /* inside the double frame: the encounter, the hoard, and the map's starting background (Ivory) */
+  --ink: #2a211b; /* text */
+  --wine: #6b1f1a; /* the first accent: rules, borders, selections */
+  --gold: #b0843a; /* the second accent: rules, frames, diamonds. Never body text */
+  --tint: #e9dcbf; /* banding, hover */
+  --tint2: #efe4cb; /* a chip that is on */
+  --muted: #5b4a3a; /* hints, small print */
+  --heading: #6b1f1a; /* wine as text: headings, labels, links */
+  --alert: #6b1f1a; /* a warning in words */
+  --write-in: #a89276; /* the thin line of an input or a chip that is off */
+  --fill: #6b1f1a; /* a selected segment, the main button */
+  --on-fill: #f4ecd9; /* text on that fill */
+  --field: rgba(255, 250, 236, 0.55); /* inside an input */
+  --card: rgba(251, 247, 236, 0.94); /* a panel floating over the output */
+  --quote-fill: rgba(107, 31, 26, 0.07); /* a note */
+  --backdrop: rgba(42, 33, 27, 0.55); /* behind a dialog */
+}
+
+/* Lamplight: leather and gilt. Headings in gilt, wine kept as a deep fill with bone text, gold for the lines. */
+[data-theme='dark'] {
+  color-scheme: dark;
+  --locked: color-mix(in srgb, var(--fill) 45%, transparent);
+  --paper: #1a1614;
+  --stock: #171412;
+  --sheet: #1a1614;
+  --ink: #ede2c9;
+  --wine: #b8904a; /* the line accent turns to gold: true wine vanishes on dark */
+  --gold: #b8904a;
+  --tint: #231e1a;
+  --tint2: #2b2520;
+  --muted: #b9a78c;
+  --heading: #d7b26c; /* gilt */
+  --alert: #e39a86;
+  --write-in: #7d6a55;
+  --fill: #7d2a22; /* deep wine */
+  --on-fill: #f3e6cc; /* bone text on it */
+  --field: rgba(255, 250, 236, 0.04);
+  --card: rgba(28, 22, 18, 0.94);
+  --quote-fill: rgba(125, 42, 34, 0.28);
+  --backdrop: rgba(10, 7, 5, 0.7);
+}
+
+/* the type: engraved small caps for titles, headings and the main buttons; Fell italic for hint lines; Crimson for the rest */
+:root {
+  --font-display: 'IM Fell English SC', Georgia, serif;
+  --font-fell: 'IM Fell English', Georgia, serif;
+  --font-text: 'Crimson Pro', Georgia, serif;
+  --stroke-chapter: 2pt; /* under the title */
+  --stroke-section: 1pt; /* under a heading */
+  --stroke-frame-outer: 1.5pt; /* the double frame: a heavy line, */
+  --stroke-frame-inner: 0.5pt; /* a fine one, */
+  --space-frame-inset: 5pt; /* and the gap between them */
+  --tap: 44px; /* the height of everything that is pressed or typed in */
+  --suite-bar: 60px; /* the height of the top bar */
+  --focus: var(--heading);
+}
+
+*,
+*::before,
+*::after {
+  border-radius: 0; /* square, always */
+}
+
+/* ---- the top bar: the house name, the tools, and the theme ------------------------- */
+
+.suite-bar {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  box-sizing: border-box;
+  height: var(--suite-bar);
+  padding: 0 24px;
+  font-family: var(--font-text);
+  background: var(--paper);
+  border-bottom: var(--stroke-section) solid var(--gold);
+}
+.suite-name { font-family: var(--font-display); font-size: 22px; color: var(--heading); white-space: nowrap; }
+.suite-nav { display: flex; gap: 24px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; } /* (scrolls sideways when the tools don't fit) */
+.suite-nav::-webkit-scrollbar { display: none; }
+.suite-nav a {
+  padding: 6px 0;
+  font-size: 18px;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  border-bottom: 2pt solid transparent;
+}
+.suite-nav a:hover { color: var(--ink); }
+.suite-nav a[aria-current='page'] { color: var(--ink); border-bottom-color: var(--gold); }
+.suite-theme { display: flex; flex: none; }
+.suite-theme button {
+  height: var(--tap);
+  margin: 0;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--write-in);
+  cursor: pointer;
+}
+.suite-theme button + button { border-left: 0; }
+.suite-theme button:hover { background: var(--tint); }
+.suite-theme button[aria-pressed='true'] { color: var(--on-fill); background: var(--fill); border-color: var(--fill); }
+.suite-bar :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 1400px) {
+  /* a narrower window: the tools closer together and a little smaller, so they still fit beside the name and the theme */
+  .suite-bar { gap: 20px; }
+  .suite-nav { gap: 16px; }
+  .suite-nav a { font-size: 16px; }
+  .suite-theme button { padding: 0 10px; font-size: 15px; }
+}
+@media (max-width: 1240px) {
+  .suite-bar { gap: 14px; padding: 0 16px; }
+  .suite-name { font-size: 19px; }
+  .suite-nav { gap: 12px; }
+  .suite-nav a { font-size: 15px; }
+  .suite-theme button { padding: 0 8px; font-size: 14px; }
+}
+@media (max-width: 760px) {
+  /* on a phone the bar wraps: the house name and the theme on one line, the tools under them */
+  .suite-bar { flex-wrap: wrap; height: auto; min-height: var(--suite-bar); gap: 6px 14px; padding: 8px 12px; }
+  .suite-name { flex: 1; font-size: 17px; }
+  .suite-nav { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 0 16px; overflow: visible; }
+  .suite-nav a { font-size: 16px; }
+  .suite-theme button { padding: 0 8px; font-size: 14px; }
+}
+@media print { .suite-bar { display: none; } }
+
+/* ---- "i" tips: help text that shows only from a small inset "i" ------------------------------------------------------------
+   <button type="button" class="info" aria-controls="T" aria-describedby="T" aria-label="About ...">i</button> beside a label,
+   and <span class="info-tip" id="T" role="tooltip">...</span> anywhere in the page (aeldara.js shows it). Hover or keyboard
+   focus shows it, a click or tap keeps it open, Esc or a click elsewhere closes it. In a dropdown, wrap the select in
+   <span class="info-box"> with the button after it: the "i" sits inside the box, left of the arrow. */
+button.info {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 0 0 6px;
+  padding: 0;
+  font-family: var(--font-text);
+  font-size: 11px;
+  font-weight: 400;
+  font-style: normal;
+  font-variant: normal;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+  color: var(--heading);
+  background: transparent;
+  border: 1px solid var(--gold);
+  border-radius: 0;
+  vertical-align: 1px;
+  cursor: help;
+}
+button.info::before { content: ''; position: absolute; inset: -12px; } /* (a finger-sized target round the small box) */
+button.info:hover, button.info[aria-expanded='true'] { color: var(--on-fill); background: var(--fill); border-color: var(--fill); }
+button.info:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.info-tip {
+  position: fixed;
+  z-index: 60;
+  display: none;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  margin: 0;
+  padding: 8px 10px;
+  font-family: var(--font-text);
+  font-size: 14.5px;
+  font-weight: 400;
+  font-style: normal;
+  font-variant: normal;
+  line-height: 1.35;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--gold);
+}
+.info-tip.open { display: block; }
+.info-tip b { color: var(--heading); font-weight: 600; }
+.info-tip .info-list { display: block; margin: 6px 0 0; padding: 0; list-style: none; }
+.info-tip .info-list li { margin: 3px 0 0; }
+.info-box { position: relative; display: block; }
+.info-box select { padding-right: 64px; }
+.info-box button.info { position: absolute; top: 50%; right: 38px; margin: -8px 0 0; }
+
+/* ---- the output fades in, a section at a time (as the Encounter Roller's steps do): Aeldara.reveal(container) ---------------- */
+.rv-in { animation: rvIn 0.4s ease both; }
+@keyframes rvIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rv-in { animation: none; } }
+@media print { .rv-in { animation: none; } }

@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Maker (WIP)</title>
+<!-- the house style shared by Duckweed's D&D Tools: fonts in fonts/, both themes, the top bar (a copy of Dungeon-Maker's) -->
+<link rel="stylesheet" href="aeldara.css">
+<script src="aeldara.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: var(--font-text); font-size: 17px; line-height: 1.4; color: var(--ink); background: var(--stock); -webkit-font-smoothing: antialiased; }
+  .hidden { display: none !important; }
+
+  /* two panes, like the other tools: the settings on the left, the map in the double gold frame on the right */
+  .app { display: grid; grid-template-columns: 440px minmax(0, 1fr); min-height: calc(100vh - var(--suite-bar)); }
+  .settings { display: flex; flex-direction: column; gap: 20px; padding: 24px 28px; background: var(--paper); border-right: 1px solid var(--tint); }
+  .stage { min-width: 0; padding: 24px 28px; background: var(--paper); }
+
+  h1 { margin: 0; padding: 0; white-space: nowrap; font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; color: var(--heading); }
+  h2 { margin: 0 0 12px; padding-bottom: 6px; font-family: var(--font-display); font-weight: 400; font-size: 24px; color: var(--heading); border-bottom: var(--stroke-section) solid var(--gold); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 14px; }
+  label.field { position: relative; display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  /* what the pointer marks: chips as in the other tools, but one at a time, each with its hex in place of the diamond */
+  fieldset.chip-group { margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+  .chip-group legend { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0; margin: 0 0 6px; font-weight: 600; }
+  .chip-group legend .legend-links { display: flex; gap: 10px; }
+  .chip-group legend .link-btn { min-height: 0; position: relative; }
+  .chip-group legend .link-btn::before { content: ''; position: absolute; inset: -12px -6px; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chip { position: relative; display: block; margin: 0; cursor: pointer; }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip-body {
+    display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 6px 10px; font-size: 15px; font-weight: 400;
+    color: var(--muted); background: transparent; border: 1px solid var(--write-in); transition: background 0.12s, color 0.12s, border-color 0.12s; user-select: none;
+  }
+  .chip:hover .chip-body { border-color: var(--wine); }
+  .chip input:checked + .chip-body { color: var(--heading); font-weight: 600; background: var(--tint2); border-color: var(--wine); }
+  .chip input:focus-visible + .chip-body { outline: 2px solid var(--focus); outline-offset: 2px; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .hint { margin: 0; font-family: var(--font-fell); font-style: italic; font-size: 16px; color: var(--muted); }
+
+  button.click { width: 100%; height: var(--tap); margin: 0; font-family: var(--font-display); font-size: 20px; color: var(--on-fill); background: var(--fill); border: 1px solid var(--fill); cursor: pointer; }
+  button.click:hover { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+  button.outline {
+    height: var(--tap); margin: 0; padding: 0 14px; font-family: var(--font-display); font-size: 19px; color: var(--heading); background: transparent;
+    border: 1px solid var(--wine); cursor: pointer; white-space: nowrap;
+  }
+  button.outline:hover { background: var(--tint); }
+  /* small actions are links, not buttons (as Dungeon Drafter's .link-btn) */
+  .link-btn {
+    display: inline-flex; align-items: center; flex: none; min-height: var(--tap); margin: 0; padding: 0 2px;
+    font-family: var(--font-text); font-size: 16px; font-weight: 400; font-style: normal; font-variant: small-caps; letter-spacing: 0;
+    color: var(--heading); background: none; border: 0;
+    text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 3px; cursor: pointer;
+  }
+  .link-btn:hover { color: var(--ink); }
+  /* the output: a page in a double gold frame */
+  .frame { height: 100%; border: var(--stroke-frame-outer) solid var(--gold); padding: var(--space-frame-inset); }
+  .sheet { min-height: 100%; padding: 28px 36px; background: var(--sheet); border: var(--stroke-frame-inner) solid var(--gold); display: flex; flex-direction: column; gap: 6px; }
+  .sheet-top { display: flex; align-items: flex-end; flex-wrap: wrap; justify-content: space-between; gap: 12px 16px; margin: 0 0 6px; padding-bottom: 8px; border-bottom: var(--stroke-chapter) solid var(--gold); }
+  .sheet-top button.click { width: auto; padding: 0 24px; }
+  input[type=text], input[type=number] {
+    width: 100%; height: var(--tap); margin: 0; padding: 0 12px; font: inherit; font-weight: 400; color: var(--ink);
+    background: var(--field); border: 1px solid var(--write-in);
+  }
+  .size-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .error { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: var(--alert); }
+  .error:empty { display: none; }
+  .link-btn:disabled { opacity: 0.55; cursor: default; }
+  button.outline:disabled { opacity: 0.45; cursor: default; background: transparent; }
+  .chip-body svg { flex: none; width: 34px; height: 30px; margin: -2px 0; }
+
+  /* the towns on the map, each with its hex, its name and a way to take it off */
+  .towns { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .towns li { display: flex; align-items: center; gap: 10px; }
+  .towns .hex { flex: none; width: 2.6em; font-family: var(--font-display); color: var(--heading); font-variant-numeric: tabular-nums; }
+  .towns input { flex: 1; min-width: 0; }
+
+  /* the page's title row, and the notes under it */
+  .title { display: flex; align-items: center; gap: 14px; }
+  .chit { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 3px; font-size: 15px; color: var(--on-fill); background: var(--fill); border: 1px solid var(--gold); white-space: nowrap; }
+  .chit::before { content: '\25C6'; font-size: 9px; color: var(--gold); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 6px 14px; background: var(--quote-fill); border-top: var(--stroke-section) solid var(--gold); border-bottom: var(--stroke-section) solid var(--gold); }
+  .notice[hidden] { display: none; }
+  .map-name { margin: 6px 0 0; padding: 0; border: 0; font-size: 30px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+  .map-name:empty { display: none; }
+
+  /* the map: it fits the page, and scrolls once it is zoomed in or has too many hexes to fit */
+  .map-box { flex: 1; min-width: 0; max-height: 90vh; overflow: auto; padding: 4px; }
+  .map-box svg { display: block; margin: 0 auto; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+  .map-box svg:focus { outline: none; }
+  .map-box:has(svg:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .cell { fill: var(--sheet); stroke: var(--write-in); stroke-width: 1.5; }
+  .art { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .art .solid { fill: currentColor; stroke: none; }
+  .no { font-family: var(--font-text); font-size: 13px; text-anchor: middle; fill: var(--ink); opacity: 0.75; pointer-events: none; }
+  .small-hexes .no { display: none; }
+  .town { pointer-events: none; }
+  .town .walls { fill: var(--fill); stroke: var(--sheet); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
+  .town .windows { fill: var(--on-fill); }
+  .town text { font-family: var(--font-display); font-size: 19px; text-anchor: middle; fill: var(--ink); stroke: var(--sheet); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
+  .cursor { fill: none; stroke: var(--wine); stroke-width: 4; pointer-events: none; visibility: hidden; }
+  .cursor.on, svg:focus-visible .cursor { visibility: visible; }
+  .status { min-height: 1.4em; text-align: center; }
+
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-top: 16px; border-top: var(--stroke-section) solid var(--gold); }
+  .zoom { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  .zoom button { min-width: var(--tap); }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .settings { border-right: 0; border-bottom: 1px solid var(--tint); }
+    .stage { padding: 16px; }
+    .sheet { padding: 20px 14px; }
+    .zoom { margin-left: 0; }
+  }
+  @media print {
+    .settings, .sheet-top, .notice, .status, .controls { display: none !important; }
+    .app { display: block; }
+    .stage, .sheet { padding: 0; }
+    .frame, .sheet { border: 0; }
+    .map-box { max-height: none; overflow: visible; }
+    .map-box svg { width: 100% !important; height: auto !important; max-height: 88vh; }
+    .cursor { display: none; }
+    .cell, .art, .town { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<!-- the top bar, the same in all the tools (aeldara.css, aeldara.js) -->
+<header class="suite-bar">
+  <span class="suite-name">Duckweed's D&amp;D Tools</span>
+  <nav class="suite-nav" aria-label="The tools">
+    <a data-tool="drafter" href="https://dungeon.duckweed.dev/">Dungeon Drafter</a>
+    <a data-tool="roller" href="https://encounter.duckweed.dev/dist/">Encounter Roller</a>
+    <a data-tool="loot" href="https://loot.duckweed.dev/">Loot Generator</a>
+    <a data-tool="puzzle" href="https://puzzle.duckweed.dev/">Puzzle Maker (WIP)</a>
+    <a data-tool="town" href="https://town.duckweed.dev/">Town Builder</a>
+    <a data-tool="map" href="./" aria-current="page">Map Maker (WIP)</a>
+  </nav>
+  <div class="suite-theme" role="group" aria-label="Theme">
+    <button type="button" data-theme-choice="parchment" aria-pressed="true">Parchment</button>
+    <button type="button" data-theme-choice="dark" aria-pressed="false">Lamplight</button>
+  </div>
+</header>
+<div class="app">
+  <aside class="settings">
+    <section>
+      <h2>Map</h2>
+      <div class="grid">
+        <label class="field">Name
+          <input type="text" id="name" maxlength="40" autocomplete="off" spellcheck="false" placeholder="A name for the map"></label>
+        <div>
+          <div class="size-row">
+            <label class="field" for="cols"><span>Columns<button type="button" class="info" aria-controls="sizeTip" aria-expanded="false" aria-label="About Columns and Rows">i</button></span>
+              <input type="number" id="cols" min="1" max="60" step="1" value="10" inputmode="numeric" aria-describedby="sizeError"></label>
+            <label class="field" for="rows"><span>Rows</span>
+              <input type="number" id="rows" min="1" max="60" step="1" value="10" inputmode="numeric" aria-describedby="sizeError"></label>
+          </div>
+          <p class="error" id="sizeError" role="alert"></p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Mark</h2>
+      <fieldset class="field chip-group" style="margin-top:0">
+        <legend><span>Terrain<button type="button" class="info" aria-controls="terrainTip" aria-expanded="false" aria-label="About Terrain">i</button></span> <span class="legend-links"><button type="button" class="link-btn" id="fill">Fill blank hexes</button></span></legend>
+        <div class="chips" id="terrainChips"></div>
+      </fieldset>
+      <fieldset class="field chip-group">
+        <legend><span>Places and erasing<button type="button" class="info" aria-controls="placeTip" aria-expanded="false" aria-label="About Places and erasing">i</button></span></legend>
+        <div class="chips" id="placeChips"></div>
+      </fieldset>
+    </section>
+
+    <section>
+      <h2>Towns</h2>
+      <p class="hint" id="noTowns">No towns yet. Choose Town above, then click a hex.</p>
+      <ul class="towns" id="towns"></ul>
+    </section>
+
+    <p class="info-tip" id="sizeTip" role="tooltip">How many hexes across and down, 1 to 60 each. Hexes keep their numbers when the size changes; a smaller map cuts off what is outside it, and Undo brings that back.</p>
+    <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
+    <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b> puts a town on the hex you click, on top of its terrain; click a town to rename it. <b>Erase</b> clears a hex of its terrain and its town.</p>
+  </aside>
+
+  <main class="stage">
+    <div class="frame">
+      <div class="sheet">
+        <div class="sheet-top">
+          <div class="title"><h1>Map Maker</h1><span class="chit" title="Work in progress: more is on the way">WIP</span></div>
+          <div class="actions">
+            <button type="button" class="outline" id="undo">Undo</button>
+            <button type="button" class="outline" id="redo">Redo</button>
+            <button type="button" class="click" id="new">New Map</button>
+          </div>
+        </div>
+        <div class="notice" id="linkNotice" hidden><span>This map came from a link. Your own map is kept.</span>
+          <button type="button" class="link-btn" id="goBack">Go back to my map</button>
+          <button type="button" class="link-btn" id="keep">Keep this one instead</button></div>
+        <p class="notice" id="notice" role="status" hidden></p>
+        <h2 class="map-name" id="mapName"></h2>
+        <div class="map-box" id="mapBox"></div>
+        <p class="hint status" id="status" aria-live="polite"></p>
+        <div class="controls">
+          <button type="button" class="outline" id="copyLink">Copy map link</button>
+          <button type="button" class="outline" id="print">Print</button>
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button type="button" class="outline" id="zoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
+            <button type="button" class="outline" id="zoomFit" title="Fit the map to the page">Fit</button>
+            <button type="button" class="outline" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="map.js"></script>
+<script>
+// The terrains, geometry, edits and links live in map.js (also usable without this page). This script is the page.
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const R = 50; // a hex's radius in the drawing's own units; zooming only changes the size it is shown at
+const PAD = 4; // room round the edge for the outline
+const POINTS = HexMap.corners(R);
+
+// the terrain colors, as custom properties for both themes, so a theme change needs no redraw
+{
+  const vars = i => Object.entries(HexMap.TERRAINS).map(([k, t]) => `--${k}: ${t.fill[i]}; --${k}-mark: ${t.mark[i]};`).join(' ');
+  const el = document.createElement('style');
+  el.textContent = `:root { ${vars(0)} } [data-theme='dark'] { ${vars(1)} }`;
+  document.head.append(el);
+}
+const TOWN_ART = '<path class="walls" d="M-24 14v-15l9-9 9 9v-13l10-11 10 11v10l5-5 7 7v16z"/><path class="windows" d="M-18 14v-8h6v8zM0-9h8v7h-8zM1 14v-9h6v9z"/>';
+
+// ---------- the map, undo, and keeping it on this device ----------
+const KEY = 'mapMaker.map', KEPT = 'mapMaker.kept'; // the map being worked on, and your own map while one from a link is open
+const read = key => { try { return HexMap.parseLink(localStorage.getItem(key) || ''); } catch (err) { return null; } };
+const write = (key, m) => { try { m ? localStorage.setItem(key, HexMap.toLink(m)) : localStorage.removeItem(key); } catch (err) { /* storage can be blocked */ } };
+const usable = m => (m && !m.tooNew ? m : null);
+let map = usable(read(KEY)) || HexMap.create();
+let past = [], future = [];
+const UNDO_STEPS = 200;
+
+/** Make an edit one undo step, and show it. */
+function commit(next, before = map) {
+  map = next;
+  if (next === before) return;
+  past.push(before); if (past.length > UNDO_STEPS) past.shift();
+  future = [];
+  say(''); save(); render();
+}
+function step(from, to) {
+  if (!from.length) return;
+  to.push(map); map = from.pop();
+  say(''); save(); render();
+}
+const save = () => write(KEY, map);
+function say(text) { $('notice').textContent = text; $('notice').hidden = !text; }
+
+// ---------- the settings ----------
+const hexIcon = inner => `<svg viewBox="-52 -46 104 92" aria-hidden="true">${inner}</svg>`;
+const terrainHex = k => `<polygon class="cell" points="${POINTS}" style="fill:var(--${k})"/><g class="art" style="color:var(--${k}-mark)">${HexMap.TERRAINS[k].art}</g>`;
+const chip = (value, label, icon) => `<label class="chip"><input type="radio" name="brush" value="${value}"><span class="chip-body">${hexIcon(icon)}${esc(label)}</span></label>`;
+$('terrainChips').innerHTML = Object.entries(HexMap.TERRAINS).map(([k, t]) => chip(k, t.label, terrainHex(k))).join('');
+$('placeChips').innerHTML = chip('town', 'Town', `<polygon class="cell" points="${POINTS}"/><g class="town">${TOWN_ART}</g>`) + chip('erase', 'Erase', `<polygon class="cell" points="${POINTS}" stroke-dasharray="9 7"/>`);
+document.querySelector('input[name="brush"]').checked = true;
+const brush = () => document.querySelector('input[name="brush"]:checked').value;
+const isTerrain = b => !!HexMap.TERRAINS[b];
+function fillState() {
+  const b = brush();
+  $('fill').disabled = !isTerrain(b) || Object.keys(map.terrain).length >= map.cols * map.rows;
+}
+document.addEventListener('change', e => { if (e.target.name === 'brush') fillState(); });
+$('fill').onclick = () => commit(HexMap.fillBlank(map, brush()));
+
+$('name').addEventListener('change', () => commit({ ...map, name: $('name').value.replace(/\s+/g, ' ').trim() }));
+function changeSize() {
+  const cols = Number($('cols').value), rows = Number($('rows').value);
+  const bad = !HexMap.isSize(cols) || !HexMap.isSize(rows);
+  $('sizeError').textContent = bad ? `Use a whole number from 1 to ${HexMap.MAX_SIZE}.` : '';
+  $('cols').setAttribute('aria-invalid', String(!HexMap.isSize(cols))); $('rows').setAttribute('aria-invalid', String(!HexMap.isSize(rows)));
+  if (bad) return;
+  const before = map;
+  commit(HexMap.resize(map, cols, rows));
+  const count = (n, one, many) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
+  const lost = [
+    ...count(Object.keys(before.terrain).length - Object.keys(map.terrain).length, 'marked hex', 'marked hexes'),
+    ...count(before.towns.length - map.towns.length, 'town', 'towns'),
+  ];
+  if (lost.length) say(`The smaller map cut off ${lost.join(' and ')}. Undo brings back what was cut.`);
+}
+$('cols').addEventListener('change', changeSize); $('rows').addEventListener('change', changeSize);
+
+function renderTowns() {
+  $('noTowns').hidden = map.towns.length > 0;
+  $('towns').innerHTML = map.towns.map(t => {
+    const no = HexMap.label(t.col, t.row);
+    return `<li data-col="${t.col}" data-row="${t.row}"><span class="hex">${no}</span><input type="text" maxlength="${HexMap.MAX_NAME}" autocomplete="off" spellcheck="false" value="${esc(t.name)}" aria-label="Name of the town in hex ${no}"><button type="button" class="link-btn" aria-label="Remove ${esc(t.name)}">Remove</button></li>`;
+  }).join('');
+}
+const townRow = el => { const li = el.closest('li'); return [Number(li.dataset.col), Number(li.dataset.row)]; };
+$('towns').addEventListener('change', e => {
+  const [col, row] = townRow(e.target);
+  const next = HexMap.renameTown(map, col, row, e.target.value);
+  const town = HexMap.townAt(next, col, row);
+  e.target.value = town.name; // (an empty name goes back to what it was)
+  if (next === map) return;
+  // Only the label is redrawn: this fires while focus moves on, perhaps to the next name, so the list must stay as it is.
+  past.push(map); future = []; map = next; say(''); save(); drawTowns(); buttons();
+  e.target.closest('li').querySelector('button').setAttribute('aria-label', `Remove ${town.name}`);
+});
+$('towns').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); svg.focus({ preventScroll: true }); } });
+$('towns').addEventListener('click', e => { if (e.target.matches('button')) commit(HexMap.removeTown(map, ...townRow(e.target))); });
+function editTown(col, row) {
+  const input = document.querySelector(`#towns li[data-col="${col}"][data-row="${row}"] input`);
+  if (input) { input.focus(); input.select(); }
+}
+
+// ---------- drawing ----------
+let svg = null, zoom = 1, cursor = { col: 0, row: 0 };
+const MIN_SHOWN = 16; // the smallest radius, in pixels, that a hex shrinks to before the map scrolls instead
+const hexInner = (col, row) => {
+  const t = map.terrain[HexMap.at(col, row)];
+  const art = t && !HexMap.townAt(map, col, row); // (a town takes the place of the drawing; the color stays)
+  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art" style="color:var(--${t}-mark)" transform="translate(0 6) scale(0.86)">${HexMap.TERRAINS[t].art}</g>` : ''}<text class="no" y="-29">${HexMap.label(col, row)}</text>`;
+};
+function draw() {
+  const size = HexMap.extent(map.cols, map.rows, R);
+  let cells = '';
+  for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
+    const p = HexMap.center(c, r, R);
+    cells += `<g id="h${c}-${r}" transform="translate(${p.x} ${p.y.toFixed(2)})">${hexInner(c, r)}</g>`;
+  }
+  svg.setAttribute('viewBox', `${-PAD} ${-PAD} ${size.width + 2 * PAD} ${(size.height + 2 * PAD).toFixed(2)}`);
+  svg.innerHTML = `<g>${cells}</g><polygon class="cursor" points="${POINTS}"/><g id="townLayer"></g>`;
+  cursor = { col: Math.min(cursor.col, map.cols - 1), row: Math.min(cursor.row, map.rows - 1) };
+  moveCursor(cursor); drawTowns(); fit();
+}
+const drawHex = (col, row) => { $(`h${col}-${row}`).innerHTML = hexInner(col, row); };
+function drawTowns() {
+  $('townLayer').innerHTML = map.towns.map(t => {
+    const p = HexMap.center(t.col, t.row, R);
+    return `<g class="town" transform="translate(${p.x} ${p.y.toFixed(2)})">${TOWN_ART}<text y="34">${esc(t.name)}</text></g>`;
+  }).join('');
+  // a long name near the side of the map slides inward, so it is never cut off
+  const width = HexMap.extent(map.cols, map.rows, R).width;
+  document.querySelectorAll('#townLayer text').forEach((el, i) => {
+    const { x } = HexMap.center(map.towns[i].col, map.towns[i].row, R);
+    const half = el.getComputedTextLength() / 2;
+    if (half * 2 > width) { el.setAttribute('textLength', width); el.setAttribute('lengthAdjust', 'spacingAndGlyphs'); el.setAttribute('x', width / 2 - x); return; }
+    el.setAttribute('x', Math.max(half, Math.min(width - half, x)) - x);
+  });
+}
+/** The size the map is shown at: all of it in view at zoom 1, but never with hexes too small to click. */
+function fit() {
+  const size = HexMap.extent(map.cols, map.rows, R);
+  const width = size.width + 2 * PAD, height = size.height + 2 * PAD;
+  const wide = ($('mapBox').offsetWidth - 10) / width, tall = (window.innerHeight * 0.9 - 10) / height;
+  const base = Math.min(1.3, Math.max(MIN_SHOWN / R, Math.min(wide, tall))); // (a map of a few hexes is not blown up)
+  const k = base * zoom;
+  svg.style.width = `${Math.floor(width * k)}px`; svg.style.height = `${Math.floor(height * k)}px`;
+  svg.classList.toggle('small-hexes', R * k < 26);
+  $('zoomOut').disabled = zoom <= 0.5; $('zoomIn').disabled = zoom >= 4; $('zoomFit').disabled = zoom === 1;
+}
+function setZoom(z) {
+  const box = $('mapBox');
+  const mid = [(box.scrollLeft + box.clientWidth / 2) / box.scrollWidth, (box.scrollTop + box.clientHeight / 2) / box.scrollHeight];
+  zoom = Math.max(0.5, Math.min(4, z)); fit();
+  box.scrollLeft = mid[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = mid[1] * box.scrollHeight - box.clientHeight / 2; // (keep the middle in the middle)
+}
+$('zoomIn').onclick = () => setZoom(zoom * 1.25); $('zoomOut').onclick = () => setZoom(zoom / 1.25); $('zoomFit').onclick = () => setZoom(1);
+new ResizeObserver(() => { if (svg) fit(); }).observe($('mapBox'));
+window.addEventListener('resize', fit);
+
+function buttons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; fillState(); }
+function render() {
+  $('name').value = map.name; $('mapName').textContent = map.name;
+  $('cols').value = map.cols; $('rows').value = map.rows; $('sizeError').textContent = '';
+  for (const id of ['cols', 'rows']) $(id).removeAttribute('aria-invalid');
+  svg.setAttribute('aria-label', `Hex map, ${map.cols} columns by ${map.rows} rows. Arrow keys move, Enter marks the hex.`);
+  renderTowns(); draw(); buttons();
+}
+
+// ---------- marking hexes: click, drag with a mouse, or the arrow keys and Enter ----------
+function describe({ col, row }) {
+  const t = map.terrain[HexMap.at(col, row)], town = HexMap.townAt(map, col, row);
+  return `Hex ${HexMap.label(col, row)}: ${town ? `${town.name}, ` : ''}${t ? HexMap.TERRAINS[t].label.toLowerCase() : 'blank'}`;
+}
+function moveCursor(h) {
+  cursor = h;
+  const p = HexMap.center(h.col, h.row, R);
+  svg.querySelector('.cursor').setAttribute('transform', `translate(${p.x} ${p.y.toFixed(2)})`);
+}
+/** Mark one hex without closing the undo step (a drag is one step). */
+function mark({ col, row }) {
+  const b = brush(), before = map;
+  map = b === 'erase' ? HexMap.erase(map, col, row) : HexMap.paint(map, col, row, b);
+  if (map === before) return;
+  drawHex(col, row);
+  if (map.towns !== before.towns) drawTowns();
+}
+function placeTown({ col, row }, edit) {
+  commit(HexMap.addTown(map, col, row));
+  if (edit) editTown(col, row);
+}
+const point = e => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
+const under = p => HexMap.hexAt(map, p.x, p.y, R);
+
+let stroke = null; // a drag in progress: the map before it, and the last point
+function endStroke() {
+  if (!stroke) return;
+  const { before } = stroke;
+  stroke = null;
+  if (map !== before) commit(map, before);
+}
+function wireMap() {
+  svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'application'); svg.setAttribute('aria-describedby', 'status');
+  $('mapBox').append(svg);
+  svg.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || brush() === 'town') return;
+    const p = point(e);
+    stroke = { before: map, p };
+    svg.setPointerCapture(e.pointerId);
+    const h = under(p);
+    if (h) { mark(h); $('status').textContent = describe(h); }
+  });
+  svg.addEventListener('pointermove', e => {
+    const p = point(e), h = under(p);
+    if (stroke) { // every hex on the way from the last point, so a fast drag leaves no gaps
+      const n = Math.max(1, Math.ceil(Math.hypot(p.x - stroke.p.x, p.y - stroke.p.y) / (R / 3)));
+      for (let i = 1; i <= n; i++) {
+        const on = under({ x: stroke.p.x + ((p.x - stroke.p.x) * i) / n, y: stroke.p.y + ((p.y - stroke.p.y) * i) / n });
+        if (on) mark(on);
+      }
+      stroke.p = p;
+    }
+    if (e.pointerType === 'mouse') svg.querySelector('.cursor').classList.toggle('on', !!h);
+    if (h) { if (h.col !== cursor.col || h.row !== cursor.row) moveCursor(h); }
+    const text = h ? describe(h) : '';
+    if ($('status').textContent !== text) $('status').textContent = text;
+  });
+  svg.addEventListener('pointerleave', () => { if (!stroke) { svg.querySelector('.cursor').classList.remove('on'); $('status').textContent = ''; } });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, endStroke);
+  // A finger or pen drags to scroll, so there only a tap marks; towns are placed by a click with anything.
+  svg.addEventListener('click', e => {
+    const h = under(point(e));
+    if (!h || (e.pointerType === 'mouse' && brush() !== 'town')) return;
+    moveCursor(h);
+    if (brush() === 'town') placeTown(h, e.pointerType === 'mouse' || !!HexMap.townAt(map, h.col, h.row)); // (a new town by touch does not open the keyboard)
+    else { const before = map; mark(h); commit(map, before); }
+    $('status').textContent = describe(h);
+  });
+  svg.addEventListener('keydown', e => {
+    const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (go && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const h = { col: cursor.col + go[0], row: cursor.row + go[1] };
+      if (HexMap.inside(map, h.col, h.row)) { moveCursor(h); $(`h${h.col}-${h.row}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      if (brush() === 'town') placeTown(cursor, true);
+      else { const before = map; mark(cursor); commit(map, before); }
+    } else return;
+    e.preventDefault();
+    $('status').textContent = describe(cursor);
+  });
+}
+
+// ---------- the buttons ----------
+$('undo').onclick = () => step(past, future);
+$('redo').onclick = () => step(future, past);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || stroke || e.target.matches('input[type=text], input[type=number]')) return; // (a field has its own undo)
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) step(past, future);
+  else if (k === 'y' || (k === 'z' && e.shiftKey)) step(future, past);
+  else return;
+  e.preventDefault();
+});
+$('new').onclick = () => {
+  const had = HexMap.marked(map) || map.name;
+  commit(HexMap.create(map.cols, map.rows));
+  if (had) say('A new map, the same size. Undo brings back the last one.');
+};
+function flash(id, text, back) { $(id).textContent = text; setTimeout(() => { $(id).textContent = back; }, 1500); }
+$('copyLink').onclick = () => navigator.clipboard.writeText(location.href.split('#')[0] + HexMap.toLink(map))
+  .then(() => flash('copyLink', 'Link copied', 'Copy map link'), () => say('The browser did not allow copying.'));
+$('print').onclick = () => window.print();
+
+// ---------- a map from a link ----------
+// It opens in place of your own map, which is kept until you say which of the two you want.
+function openLink() {
+  if (!location.hash) return;
+  const got = HexMap.parseLink(location.hash);
+  history.replaceState(null, '', location.pathname + location.search); // (so a reload shows your edits, not the link again)
+  if (!got) { say('That link does not hold a map.'); return; }
+  if (got.tooNew) { say('That link is from a newer version of the Map Maker. Reload the page to get it.'); return; }
+  if (HexMap.toLink(got) === HexMap.toLink(map)) return;
+  if (!read(KEPT) && (HexMap.marked(map) || map.name)) write(KEPT, map);
+  past = []; future = []; map = got; say(''); save(); render(); showKept();
+}
+function showKept() { $('linkNotice').hidden = !usable(read(KEPT)); }
+$('goBack').onclick = () => { const mine = usable(read(KEPT)); write(KEPT, null); showKept(); if (mine) commit(mine); };
+$('keep').onclick = () => { write(KEPT, null); showKept(); };
+window.addEventListener('hashchange', openLink);
+
+wireMap(); render(); showKept(); openLink();
+document.fonts.ready.then(drawTowns); // (the names are measured again once their typeface is in)
+</script>
+</body>
+</html>
