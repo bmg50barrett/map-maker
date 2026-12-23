@@ -66,9 +66,12 @@ test('a link holds the whole map', () => {
     m.name = 'Vale & "Mere", 50% done';
     for (let i = 0; i < cols * rows; i += 1 + (i % 4)) m = i % 97 < 90 ? { ...m, terrain: { ...m.terrain, [M.at(i % cols, Math.floor(i / cols))]: keys[Math.floor(i / 6) % keys.length] } } : m;
     m = M.addPlace(M.addPlace(m, 'town', 0, 0, "Queen's Rest, by: the & sea = #1"), 'dungeon', cols - 1, rows - 1, 'Æthelred’s Burh');
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      m = c * r > 40 ? m : M.addLines(M.addLines(m, 'road', M.linksOf(m, c, r).filter((k, i) => (c + r + i) % 3)), 'river', M.linksOf(m, c, r).filter((k, i) => (c * r + i) % 2));
+    }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=3&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=4&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -85,6 +88,60 @@ test('links made with version 3 keep opening', () => {
   assert.deepStrictEqual(m.places, [{ kind: 'dungeon', col: 3, row: 2, name: 'Pit' }, { kind: 'poi', col: 0, row: 1, name: 'Old Stones' }]);
   assert.strictEqual(M.addPlace(m, 'poi', 2, 2).places[2].name, 'POI 1');
   assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
+});
+test('links made with version 4 keep opening', () => {
+  const m = M.parseLink('#v=4&s=3x3&r=gb-a&i=-2e');
+  assert.deepStrictEqual(Object.keys(m.roads).sort(), ['0,0,d', '0,0,s', '0,1,s', '1,0,d']);
+  assert.deepStrictEqual(Object.keys(m.rivers), ['2,0,s']);
+  assert.deepStrictEqual(Object.keys(M.parseLink('#v=4&s=3x3&i=-3e').rivers).sort(), ['0,1,s', '0,1,u']);
+});
+test('neighbors share one link, whose ends are real corners of both hexes', () => {
+  const m = M.create(5, 5);
+  assert.strictEqual(M.linksOf(m, 2, 2).length, 6);
+  assert.strictEqual(M.linksOf(m, 0, 0).length, 2);
+  assert.strictEqual(M.linksOf(M.create(1, 1), 0, 0).length, 0);
+  for (const key of M.linksOf(m, 2, 2)) for (const kind of ['road', 'river']) {
+    const one = M.addLines(m, kind, [key]);
+    assert.strictEqual(M.marked(one), 1);
+    assert.strictEqual(M.marked(M.erase(one, 2, 2)), 0);
+    assert.strictEqual(M.addLines(one, kind, [key]), one);
+  }
+  assert.strictEqual(M.addLines(m, 'road', ['4,4,s', '9,9,d']), m, 'links off the map');
+});
+test('routes join spot to spot, the shortest way', () => {
+  const m = M.create(8, 8);
+  for (const [kind, from, to, n] of [['road', '0,0', '0,5', 5], ['road', '0,0', '7,0', 7], ['road', '3,3', '3,3', 0]]) assert.strictEqual(M.route(m, kind, from, to).length, n);
+  const a = M.spotNear(m, 'river', 130, 130, 50).spot;
+  const b = M.spotNear(m, 'river', 420, 380, 50).spot;
+  const way = M.route(m, 'river', a, b);
+  let on = a;
+  for (const l of way) {
+    const [p, q] = [on, l.to].map((s) => M.spotAt('river', s, 50));
+    assert.ok(Math.abs(Math.hypot(p.x - q.x, p.y - q.y) - 50) < 0.01, 'one border long');
+    on = l.to;
+  }
+  assert.strictEqual(on, b);
+});
+test('a road is under the middle of its link, and a river under its border', () => {
+  const m = M.addLines(M.addLines(M.create(5, 5), 'road', ['2,2,s']), 'river', ['2,2,d']);
+  const a = M.center(2, 2, 50);
+  assert.strictEqual(M.lineNear(m, 'road', a.x, a.y + 40, 50), '2,2,s');
+  assert.strictEqual(M.lineNear(m, 'river', a.x + 37, a.y + 21, 50), '2,2,d');
+  assert.strictEqual(M.lineNear(m, 'river', a.x, a.y - 40, 50), null);
+  assert.strictEqual(M.spotNear(m, 'river', -400, -400, 50), null);
+});
+test('a smaller map cuts off its roads and rivers', () => {
+  const m = M.addLines(M.addLines(M.create(5, 5), 'road', ['2,2,s', '0,0,s']), 'river', ['3,3,d', '0,0,d']);
+  const s = M.resize(m, 3, 3);
+  assert.deepStrictEqual([Object.keys(s.roads), Object.keys(s.rivers)], [['0,0,s'], ['0,0,d']]);
+});
+test('drawings are smooth paths with no broken numbers', () => {
+  let m = M.create(6, 6);
+  for (let c = 0; c < 6; c++) for (let r = 0; r < 6; r++) m = M.addLines(M.addLines(m, 'road', M.linksOf(m, c, r).slice(c % 3)), 'river', M.linksOf(m, c, r).slice(r % 4));
+  m = M.addPlace(m, 'town', 2, 2);
+  const { roads, bridges } = M.roadPaths(m, 50);
+  for (const d of [roads, bridges, M.riverPath(m, 50)]) assert.ok(d && !/NaN|undefined|Infinity|e-/.test(d));
+  assert.deepStrictEqual(M.roadPaths(M.create(), 50), { roads: '', bridges: '' });
 });
 test('bad links are refused, not half read', () => {
   for (const bad of ['', '#', '#v=1', '#v=1&s=0x5', '#v=1&s=999x5', '#v=1&s=5x5&n=%E0%A4%A', '#hello']) assert.strictEqual(M.parseLink(bad), null, bad);
