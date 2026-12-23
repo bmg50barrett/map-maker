@@ -9,7 +9,7 @@
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 2; // (1: before dungeons)
+  const LINK_VERSION = 3; // (1: towns only; 2: dungeons; 3: points of interest)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -51,10 +51,12 @@
       art: '<path d="M-32-8q8-9 16 0t16 0 16 0 16 0M-24 8q8-9 16 0t16 0 16 0M-32 24q8-9 16 0t16 0 16 0 16 0"/>',
     },
   };
-  // What can be placed on a hex, on top of its terrain. `code` is its part of a share link: never change or reuse one.
+  // What can be placed on a hex, on top of its terrain. `label` also starts the names of new ones; `one` and `many` are
+  // for the middle of a sentence. `code` is its part of a share link: never change or reuse one.
   const PLACES = {
-    town: { label: 'Town', plural: 'Towns', code: 't' },
-    dungeon: { label: 'Dungeon', plural: 'Dungeons', code: 'd' },
+    town: { label: 'Town', one: 'town', many: 'towns', code: 't' },
+    dungeon: { label: 'Dungeon', one: 'dungeon', many: 'dungeons', code: 'd' },
+    poi: { label: 'POI', one: 'point of interest', many: 'points of interest', code: 'p' },
   };
   const BY_CODE = Object.fromEntries(Object.entries(TERRAINS).map(([key, t]) => [t.code, key]));
 
@@ -90,7 +92,7 @@
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) if (!next[at(c, r)]) next[at(c, r)] = terrain;
     return Object.keys(next).length === Object.keys(map.terrain).length ? map : { ...map, terrain: next };
   }
-  /** Put a town or dungeon on a hex; one place to a hex. Without a name it is the first free "Town 1", "Town 2"... */
+  /** Put a town, dungeon or point of interest on a hex; one place to a hex. Without a name it is the first free "Town 1", "Town 2"... */
   function addPlace(map, kind, col, row, name) {
     if (!PLACES[kind] || !inside(map, col, row) || placeAt(map, col, row)) return map;
     const { label: word } = PLACES[kind];
@@ -147,9 +149,9 @@
     return inside(map, rq, row) ? { col: rq + 0, row: row + 0 } : null; // (+ 0 turns -0 into 0)
   }
 
-  // ---- share links: #v=2&s=10x10&n=Name&h=<terrain>&t=<towns>&d=<dungeons> --------------------------------------------------
+  // ---- share links: #v=3&s=10x10&n=Name&h=<terrain>&t=<towns>&d=<dungeons>&p=<points of interest> --------------------------------------------------
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
-  // end are left out. t and d are col:row:name, joined by commas. Old links must keep opening: a change to this format takes
+  // end are left out. t, d and p are col:row:name, joined by commas. Old links must keep opening: a change to this format takes
   // a new LINK_VERSION, and parseLink keeps reading the old ones.
 
   function toLink(map) {

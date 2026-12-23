@@ -68,7 +68,7 @@ test('a link holds the whole map', () => {
     m = M.addPlace(M.addPlace(m, 'town', 0, 0, "Queen's Rest, by: the & sea = #1"), 'dungeon', cols - 1, rows - 1, 'Æthelred’s Burh');
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=2&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=3&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -79,6 +79,12 @@ test('links made with version 1 keep opening', () => {
 test('links made with version 2 keep opening', () => {
   const m = M.parseLink('#v=2&s=4x3&h=f&t=2:1:Mere&d=4:3:The%20Pit');
   assert.deepStrictEqual(m.places, [{ kind: 'town', col: 1, row: 0, name: 'Mere' }, { kind: 'dungeon', col: 3, row: 2, name: 'The Pit' }]);
+});
+test('links made with version 3 keep opening', () => {
+  const m = M.parseLink('#v=3&s=4x3&d=4:3:Pit&p=1:2:Old%20Stones');
+  assert.deepStrictEqual(m.places, [{ kind: 'dungeon', col: 3, row: 2, name: 'Pit' }, { kind: 'poi', col: 0, row: 1, name: 'Old Stones' }]);
+  assert.strictEqual(M.addPlace(m, 'poi', 2, 2).places[2].name, 'POI 1');
+  assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
 });
 test('bad links are refused, not half read', () => {
   for (const bad of ['', '#', '#v=1', '#v=1&s=0x5', '#v=1&s=999x5', '#v=1&s=5x5&n=%E0%A4%A', '#hello']) assert.strictEqual(M.parseLink(bad), null, bad);
