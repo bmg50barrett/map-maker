@@ -381,6 +381,7 @@ function editPlace(col, row) {
 
 // ---------- drawing ----------
 let svg = null, zoom = 1, cursor = { col: 0, row: 0 };
+const MIN_ZOOM = 0.5;
 const MAX_SHOWN = 120; // the biggest radius, in pixels, that zooming in gives a hex
 const hexInner = (col, row) => {
   const t = map.terrain[HexMap.at(col, row)];
@@ -397,7 +398,7 @@ function draw() {
   svg.setAttribute('viewBox', `${-PAD} ${-PAD} ${size.width + 2 * PAD} ${(size.height + 2 * PAD).toFixed(2)}`);
   svg.innerHTML = `<g>${cells}</g><polygon class="cursor" points="${POINTS}"/><g id="placeLayer"></g>`;
   cursor = { col: Math.min(cursor.col, map.cols - 1), row: Math.min(cursor.row, map.rows - 1) };
-  moveCursor(cursor); drawPlaces(); fit();
+  held = null; moveCursor(cursor); drawPlaces(); fit();
 }
 const drawHex = (col, row) => { $(`h${col}-${row}`).innerHTML = hexInner(col, row); };
 function drawPlaces() {
@@ -429,15 +430,37 @@ function fit() {
   const k = base * zoom;
   svg.style.width = `${Math.floor(width * k)}px`; svg.style.height = `${Math.floor(height * k)}px`;
   svg.classList.toggle('small-hexes', R * k < 26);
-  $('zoomOut').disabled = zoom <= 0.5; $('zoomIn').disabled = zoom >= maxZoom; $('zoomFit').disabled = zoom === 1;
+  $('zoomOut').disabled = zoom <= MIN_ZOOM; $('zoomIn').disabled = zoom >= maxZoom; $('zoomFit').disabled = zoom === 1;
 }
-function setZoom(z) {
-  const box = $('mapBox');
-  const mid = [(box.scrollLeft + box.clientWidth / 2) / box.scrollWidth, (box.scrollTop + box.clientHeight / 2) / box.scrollHeight];
-  zoom = Math.max(0.5, Math.min(maxZoom, z)); fit();
-  box.scrollLeft = mid[0] * box.scrollWidth - box.clientWidth / 2; box.scrollTop = mid[1] * box.scrollHeight - box.clientHeight / 2; // (keep the middle in the middle)
+let held = null; // the spot being zoomed on: a point of the window, and where on the map it is, from 0 to 1 each way
+/** Zoom, keeping the spot of the map under the given point of the window (by default the middle of its box) where it is. */
+function setZoom(z, at) {
+  const box = $('mapBox'), b = box.getBoundingClientRect(), was = svg.getBoundingClientRect();
+  const { x, y } = at || { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  // While the pointer stays put, the spot is the one it started on: a map smaller than its box is centered, so the spot
+  // slides away at first, and comes back under the pointer once there is room to scroll.
+  if (!held || held.x !== x || held.y !== y) held = { x, y, fx: (x - was.left) / was.width, fy: (y - was.top) / was.height };
+  const { fx, fy } = held;
+  if (!at) held = null;
+  zoom = Math.max(MIN_ZOOM, Math.min(maxZoom, z)); fit();
+  const now = svg.getBoundingClientRect();
+  box.scrollLeft += now.left + fx * now.width - x; box.scrollTop += now.top + fy * now.height - y;
 }
+// The scroll wheel zooms anywhere over the frame, toward the pointer. With Shift, or sideways, it scrolls a zoomed map as
+// usual. Where the settings are stacked above the frame, it zooms only over the map, so the page can still be scrolled.
+document.querySelector('.frame').addEventListener('wheel', e => {
+  if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { held = null; return; }
+  const stacked = getComputedStyle($('mapBox')).maxHeight !== 'none';
+  if (stacked && !e.target.closest('#mapBox')) return;
+  e.preventDefault();
+  if (stroke || !e.deltaY) return;
+  const pixels = e.deltaY * [1, 33, 400][e.deltaMode]; // (some mice report lines or pages)
+  let z = zoom * Math.exp(-Math.max(-120, Math.min(120, pixels)) * 0.0016);
+  if ((zoom - 1) * (z - 1) < 0) z = 1; // (passing Fit stops there for a moment, so it is easy to come back to)
+  setZoom(z, { x: e.clientX, y: e.clientY });
+}, { passive: false });
 $('zoomIn').onclick = () => setZoom(zoom * 1.25); $('zoomOut').onclick = () => setZoom(zoom / 1.25); $('zoomFit').onclick = () => setZoom(1);
+$('mapBox').addEventListener('pointerdown', () => { held = null; }); // (perhaps on a scrollbar)
 new ResizeObserver(() => { if (svg) fit(); }).observe($('mapBox'));
 window.addEventListener('resize', fit);
 
