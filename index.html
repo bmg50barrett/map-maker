@@ -53,7 +53,7 @@
   @keyframes bladeTitleA { from { opacity: 0; } to { opacity: 1; } }
   @keyframes bladeTitleB { from { opacity: 0; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
-    .blade, .blade-body, .blade.collapsed .blade-body { transition: none; }
+    .blade, .blade-body, .blade.collapsed .blade-body, .switch .track, .switch .thumb { transition: none; }
     .blade-toggle, .blade.collapsed .blade-toggle { animation: none; }
   }
 
@@ -75,6 +75,17 @@
   .chip:hover .chip-body { border-color: var(--wine); }
   .chip input:checked + .chip-body { color: var(--heading); font-weight: 600; background: var(--tint2); border-color: var(--wine); }
   .chip input:focus-visible + .chip-body { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /* an on/off switch, as in Dungeon Drafter */
+  label.switch { position: relative; display: flex; align-items: center; gap: 10px; min-height: var(--tap); margin: 8px 0 0; cursor: pointer; }
+  .switch-title { flex: 1; font-size: 16px; font-weight: 600; }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch .track { position: relative; flex: none; width: 48px; height: 28px; background: var(--field); border: 1px solid var(--write-in); transition: background 0.15s, border-color 0.15s; }
+  .switch .thumb { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; background: var(--muted); transition: transform 0.15s, background 0.15s; }
+  .switch input:checked + .track { background: var(--tint2); border-color: var(--wine); }
+  .switch input:checked + .track .thumb { transform: translateX(20px); background: var(--fill); }
+  .switch input:focus-visible + .track { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .switch-state { flex: none; width: 28px; font-size: 15px; font-weight: 600; color: var(--muted); }
+  .switch input:checked ~ .switch-state { color: var(--heading); }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .hint { margin: 0; font-family: var(--font-fell); font-style: italic; font-size: 16px; color: var(--muted); }
 
@@ -272,6 +283,12 @@
           <fieldset class="field chip-group">
             <legend><span>Places<button type="button" class="info" aria-controls="placeTip" aria-expanded="false" aria-label="About Places">i</button></span></legend>
             <div class="chips" id="placeChips"></div>
+            <label class="switch" for="nameNext">
+              <span class="switch-title">Name after placing<button type="button" class="info" aria-controls="nameNextTip" aria-expanded="false" aria-label="About Name after placing">i</button></span>
+              <input type="checkbox" id="nameNext" role="switch" aria-describedby="nameNextTip">
+              <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+              <span class="switch-state" id="nameNextState" aria-hidden="true">Off</span>
+            </label>
           </fieldset>
           <fieldset class="field chip-group">
             <legend><span>Erasing<button type="button" class="info" aria-controls="eraseTip" aria-expanded="false" aria-label="About Erasing">i</button></span></legend>
@@ -317,6 +334,7 @@
     <p class="info-tip" id="sizeTip" role="tooltip">How many hexes across and down, 1 to 60 each. Hexes keep their numbers when the size changes; a smaller map cuts off what is outside it, and Undo brings that back.</p>
     <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
     <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b> and <b>POI</b> (point of interest) put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
+    <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon or POI, start typing and that is its name. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
     <p class="info-tip" id="eraseTip" role="tooltip"><b>Erase</b> clears a hex of its terrain and its marker. Click a hex, or hold and drag the mouse over many.</p>
   </aside>
 
@@ -474,17 +492,51 @@ for (const list of document.querySelectorAll('.places')) {
     e.target.closest('li').querySelector('button').setAttribute('aria-label', `Remove ${place.name}`);
     if ($('status').textContent) $('status').textContent = describe(cursor);
   });
-  list.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); svg.focus({ preventScroll: true }); } });
+  list.addEventListener('keydown', e => {
+    if (!e.target.matches('input') || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+    e.preventDefault();
+    if (e.key === 'Escape') e.target.value = HexMap.placeAt(map, ...placeRow(e.target)).name;
+    const toMap = fromKeys;
+    e.target.blur();
+    if (toMap) svg.focus({ preventScroll: true }); // (placed with the keyboard: back to the map, to go on with the arrow keys)
+  });
+  // the name on the map follows the typing
+  list.addEventListener('input', e => { const [col, row] = placeRow(e.target); drawPlaces({ col, row, name: e.target.value }); });
+  list.addEventListener('focusout', e => {
+    if (e.target.matches('input')) drawPlaces();
+    fromKeys = false;
+    if (scrollBack !== null && !(e.relatedTarget && e.relatedTarget.closest('.panel'))) window.scrollTo(0, scrollBack);
+    scrollBack = null;
+  });
   list.addEventListener('click', e => { if (e.target.matches('button')) commit(HexMap.removePlace(map, ...placeRow(e.target))); });
 }
+let fromKeys = false; // the name being typed is of a marker reached with the keyboard
+let scrollBack = null; // where the page was, when it had to scroll up to the lists (they stand above the map in a narrow window)
 /** Go to a marker's name in its list. */
 function editPlace(col, row) {
   const input = document.querySelector(`.places li[data-col="${col}"][data-row="${row}"] input`);
   if (!input) return;
+  const keys = document.activeElement === svg && svg.matches(':focus-visible');
+  const body = input.closest('.blade-body');
   // (the column may still be sliding open: scroll only its own body, or the browser would shift the half-open column)
   input.focus({ preventScroll: true }); input.select();
-  const body = input.closest('.blade-body'), li = input.closest('li').getBoundingClientRect(), b = body.getBoundingClientRect();
+  fromKeys = keys;
+  if (getComputedStyle(body).overflowY === 'visible') { scrollBack = window.scrollY; input.scrollIntoView({ block: 'center' }); return; }
+  const li = input.closest('li').getBoundingClientRect(), b = body.getBoundingClientRect();
   if (li.top < b.top || li.bottom > b.bottom) body.scrollTop += li.top - b.top - b.height / 2;
+}
+
+// Name after placing: on or off, remembered on this device. It starts on, but off on a touch screen, where it brings up the keyboard.
+const NAME_KEY = 'mapMaker.nameAfterPlacing';
+{
+  let on = !matchMedia('(pointer: coarse)').matches;
+  try { on = JSON.parse(localStorage.getItem(NAME_KEY)) ?? on; } catch (err) { /* as on a first visit */ }
+  const show = () => { $('nameNextState').textContent = $('nameNext').checked ? 'On' : 'Off'; };
+  $('nameNext').checked = on === true; show();
+  $('nameNext').addEventListener('change', () => {
+    show();
+    try { localStorage.setItem(NAME_KEY, JSON.stringify($('nameNext').checked)); } catch (err) { /* storage can be blocked */ }
+  });
 }
 
 // ---------- the columns: each folds to a tab at the left, and what was chosen is remembered ----------
@@ -538,10 +590,10 @@ function draw() {
   held = null; moveCursor(cursor); drawPlaces(); fit();
 }
 const drawHex = (col, row) => { $(`h${col}-${row}`).innerHTML = hexInner(col, row); };
-function drawPlaces() {
+function drawPlaces(typing) { // typing: { col, row, name }, a name not finished yet
   $('placeLayer').innerHTML = map.places.map(t => {
     const p = HexMap.center(t.col, t.row, R);
-    return `<g class="place ${t.kind}" transform="translate(${p.x} ${p.y.toFixed(2)})">${PLACE_ART[t.kind]}<text y="34">${esc(t.name)}</text></g>`;
+    return `<g class="place ${t.kind}" transform="translate(${p.x} ${p.y.toFixed(2)})">${PLACE_ART[t.kind]}<text y="34">${esc(typing && typing.col === t.col && typing.row === t.row ? typing.name : t.name)}</text></g>`;
   }).join('');
   // a long name near the side of the map slides inward, so it is never cut off
   const width = HexMap.extent(map.cols, map.rows, R).width;
@@ -628,18 +680,18 @@ function mark({ col, row }) {
   drawHex(col, row);
   if (map.places !== before.places) drawPlaces();
 }
-/** Place a marker, or go to the one already there. A new one opens its list to be named, unless you folded that list yourself. */
-function placeMarker({ col, row }, edit) {
+/** Place a marker, and go to its name if Name after placing is on. On a marker that is already there, go to its name. */
+function placeMarker({ col, row }) {
   const there = HexMap.placeAt(map, col, row);
   if (!there) commit(HexMap.addPlace(map, brush(), col, row));
-  if (!edit) return;
-  const { kind } = there || HexMap.placeAt(map, col, row);
-  if (there || byHand[kind] !== false) openList(kind);
-  if (bladeOpen(kind)) editPlace(col, row);
+  if (!there && !$('nameNext').checked) return;
+  openList((there || HexMap.placeAt(map, col, row)).kind);
+  editPlace(col, row);
 }
 const point = e => { const m = svg.getScreenCTM().inverse(); return new DOMPoint(e.clientX, e.clientY).matrixTransform(m); };
 const under = p => HexMap.hexAt(map, p.x, p.y, R);
 
+let leaving = false; // this press on the map only finishes a marker's name
 let stroke = null; // a drag in progress: the map before it, and the last point
 function endStroke() {
   if (!stroke) return;
@@ -652,7 +704,12 @@ function wireMap() {
   svg.setAttribute('tabindex', '0'); svg.setAttribute('role', 'application'); svg.setAttribute('aria-describedby', 'status');
   $('mapBox').append(svg);
   svg.addEventListener('pointerdown', e => {
-    if (document.activeElement.matches('input[type=text], input[type=number]')) document.activeElement.blur(); // (a name being typed is its own undo step, before this one)
+    // A press here first finishes a name being typed, as an undo step of its own. If that was a marker's name, it does only
+    // that: the click that leaves the name does not also place or paint something.
+    const typing = document.activeElement.matches('input[type=text], input[type=number]') ? document.activeElement : null;
+    leaving = !!typing && !!typing.closest('.places');
+    if (typing) typing.blur();
+    if (leaving) return;
     if (e.pointerType !== 'mouse' || e.button !== 0 || isPlace(brush())) return;
     const p = point(e);
     stroke = { before: map, p };
@@ -679,10 +736,11 @@ function wireMap() {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, endStroke);
   // A finger or pen drags to scroll, so there only a tap marks; markers are placed by a click with anything.
   svg.addEventListener('click', e => {
+    if (leaving) { leaving = false; return; }
     const h = under(point(e));
     if (!h || (e.pointerType === 'mouse' && !isPlace(brush()))) return;
     moveCursor(h);
-    if (isPlace(brush())) placeMarker(h, e.pointerType === 'mouse' || !!HexMap.placeAt(map, h.col, h.row)); // (a new marker by touch does not open the keyboard)
+    if (isPlace(brush())) placeMarker(h);
     else { const before = map; mark(h); commit(map, before); }
     $('status').textContent = describe(h);
   });
@@ -692,7 +750,7 @@ function wireMap() {
       const h = { col: cursor.col + go[0], row: cursor.row + go[1] };
       if (HexMap.inside(map, h.col, h.row)) { moveCursor(h); $(`h${h.col}-${h.row}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     } else if (e.key === 'Enter' || e.key === ' ') {
-      if (isPlace(brush())) placeMarker(cursor, true);
+      if (isPlace(brush())) placeMarker(cursor);
       else { const before = map; mark(cursor); commit(map, before); }
     } else return;
     e.preventDefault();
@@ -743,7 +801,7 @@ $('keep').onclick = () => { write(KEPT, null); showKept(); };
 window.addEventListener('hashchange', openLink);
 
 wireMap(); render(); showKept(); openLink();
-document.fonts.ready.then(drawPlaces); // (the names are measured again once their typeface is in)
+document.fonts.ready.then(() => drawPlaces()); // (the names are measured again once their typeface is in)
 </script>
 </body>
 </html>
