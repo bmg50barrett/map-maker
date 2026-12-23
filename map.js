@@ -5,11 +5,11 @@
  * The hexes are flat-topped and stand in columns; every second column sits half a hex lower. A hex is named by its
  * column and row, counted from 1: 0304 is column 3, row 4. In the code both count from 0.
  *
- * A map is plain data: { name, cols, rows, terrain: { '2,3': 'forest' }, towns: [{ col, row, name }] }.
+ * A map is plain data: { name, cols, rows, terrain: { '2,3': 'forest' }, places: [{ kind: 'town', col, row, name }] }.
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 1;
+  const LINK_VERSION = 2; // (1: before dungeons)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -51,6 +51,11 @@
       art: '<path d="M-32-8q8-9 16 0t16 0 16 0 16 0M-24 8q8-9 16 0t16 0 16 0M-32 24q8-9 16 0t16 0 16 0 16 0"/>',
     },
   };
+  // What can be placed on a hex, on top of its terrain. `code` is its part of a share link: never change or reuse one.
+  const PLACES = {
+    town: { label: 'Town', plural: 'Towns', code: 't' },
+    dungeon: { label: 'Dungeon', plural: 'Dungeons', code: 'd' },
+  };
   const BY_CODE = Object.fromEntries(Object.entries(TERRAINS).map(([key, t]) => [t.code, key]));
 
   const at = (col, row) => `${col},${row}`;
@@ -63,12 +68,12 @@
 
   function create(cols = DEFAULT_SIZE, rows = DEFAULT_SIZE) {
     if (!isSize(cols) || !isSize(rows)) throw new RangeError(`a map is 1 to ${MAX_SIZE} hexes each way`);
-    return { name: '', cols, rows, terrain: {}, towns: [] };
+    return { name: '', cols, rows, terrain: {}, places: [] };
   }
-  const townAt = (map, col, row) => map.towns.find((t) => t.col === col && t.row === row) || null;
-  const marked = (map) => Object.keys(map.terrain).length + map.towns.length;
+  const placeAt = (map, col, row) => map.places.find((t) => t.col === col && t.row === row) || null;
+  const marked = (map) => Object.keys(map.terrain).length + map.places.length;
 
-  /** Set a hex's terrain, or clear it with null. A town on it stays. */
+  /** Set a hex's terrain, or clear it with null. A place on it stays. */
   function paint(map, col, row, terrain) {
     if (!inside(map, col, row) || (terrain && !TERRAINS[terrain])) return map;
     const key = at(col, row);
@@ -85,33 +90,34 @@
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) if (!next[at(c, r)]) next[at(c, r)] = terrain;
     return Object.keys(next).length === Object.keys(map.terrain).length ? map : { ...map, terrain: next };
   }
-  /** Put a town on a hex; one town to a hex. Without a name it is the first free "Town 1", "Town 2"... */
-  function addTown(map, col, row, name) {
-    if (!inside(map, col, row) || townAt(map, col, row)) return map;
+  /** Put a town or dungeon on a hex; one place to a hex. Without a name it is the first free "Town 1", "Town 2"... */
+  function addPlace(map, kind, col, row, name) {
+    if (!PLACES[kind] || !inside(map, col, row) || placeAt(map, col, row)) return map;
+    const { label: word } = PLACES[kind];
     let n = 1;
-    while (map.towns.some((t) => t.name === `Town ${n}`)) n++;
-    return { ...map, towns: [...map.towns, { col, row, name: cleanName(name) || `Town ${n}` }] };
+    while (map.places.some((p) => p.name === `${word} ${n}`)) n++;
+    return { ...map, places: [...map.places, { kind, col, row, name: cleanName(name) || `${word} ${n}` }] };
   }
-  /** Rename a town; an empty name leaves it as it was. */
-  function renameTown(map, col, row, name) {
-    const town = townAt(map, col, row);
+  /** Rename a place; an empty name leaves it as it was. */
+  function renamePlace(map, col, row, name) {
+    const place = placeAt(map, col, row);
     const clean = cleanName(name);
-    if (!town || !clean || clean === town.name) return map;
-    return { ...map, towns: map.towns.map((t) => (t === town ? { ...t, name: clean } : t)) };
+    if (!place || !clean || clean === place.name) return map;
+    return { ...map, places: map.places.map((p) => (p === place ? { ...p, name: clean } : p)) };
   }
-  function removeTown(map, col, row) {
-    const town = townAt(map, col, row);
-    return town ? { ...map, towns: map.towns.filter((t) => t !== town) } : map;
+  function removePlace(map, col, row) {
+    const place = placeAt(map, col, row);
+    return place ? { ...map, places: map.places.filter((p) => p !== place) } : map;
   }
-  /** Clear a hex of its terrain and its town. */
-  const erase = (map, col, row) => removeTown(paint(map, col, row, null), col, row);
+  /** Clear a hex of its terrain and its place. */
+  const erase = (map, col, row) => removePlace(paint(map, col, row, null), col, row);
   /** Change the size. Hexes keep their numbers; those outside the new size are cut off. */
   function resize(map, cols, rows) {
     if (!isSize(cols) || !isSize(rows)) throw new RangeError(`a map is 1 to ${MAX_SIZE} hexes each way`);
     if (cols === map.cols && rows === map.rows) return map;
     const next = { ...map, cols, rows };
     next.terrain = Object.fromEntries(Object.entries(map.terrain).filter(([key]) => inside(next, ...key.split(',').map(Number))));
-    next.towns = map.towns.filter((t) => inside(next, t.col, t.row));
+    next.places = map.places.filter((p) => inside(next, p.col, p.row));
     return next;
   }
 
@@ -141,9 +147,9 @@
     return inside(map, rq, row) ? { col: rq + 0, row: row + 0 } : null; // (+ 0 turns -0 into 0)
   }
 
-  // ---- share links: #v=1&s=10x10&n=Name&h=<terrain>&t=<towns> ------------------------------------------------------
+  // ---- share links: #v=2&s=10x10&n=Name&h=<terrain>&t=<towns>&d=<dungeons> --------------------------------------------------
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
-  // end are left out. t is col:row:name, joined by commas. Old links must keep opening: a change to this format takes
+  // end are left out. t and d are col:row:name, joined by commas. Old links must keep opening: a change to this format takes
   // a new LINK_VERSION, and parseLink keeps reading the old ones.
 
   function toLink(map) {
@@ -161,7 +167,10 @@
     const parts = [`v=${LINK_VERSION}`, `s=${map.cols}x${map.rows}`];
     if (map.name) parts.push(`n=${encodeURIComponent(map.name)}`);
     if (h) parts.push(`h=${h}`);
-    if (map.towns.length) parts.push(`t=${map.towns.map((t) => `${t.col + 1}:${t.row + 1}:${encodeURIComponent(t.name)}`).join(',')}`);
+    for (const [kind, { code }] of Object.entries(PLACES)) {
+      const list = map.places.filter((p) => p.kind === kind).map((p) => `${p.col + 1}:${p.row + 1}:${encodeURIComponent(p.name)}`);
+      if (list.length) parts.push(`${code}=${list.join(',')}`);
+    }
     return '#' + parts.join('&');
   }
 
@@ -188,9 +197,9 @@
         i = end;
       }
       let out = map;
-      for (const t of (got.t || '').split(',').filter(Boolean)) {
-        const [c, r, name] = t.split(':');
-        out = addTown(out, +c - 1, +r - 1, decodeURIComponent(name || ''));
+      for (const [kind, { code }] of Object.entries(PLACES)) for (const p of (got[code] || '').split(',').filter(Boolean)) {
+        const [c, r, name] = p.split(':');
+        out = addPlace(out, kind, +c - 1, +r - 1, decodeURIComponent(name || ''));
       }
       return out;
     } catch (err) {
@@ -199,8 +208,8 @@
   }
 
   const HexMap = {
-    LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, at, label, isSize, inside, create, townAt, marked, paint, fillBlank,
-    addTown, renameTown, removeTown, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
+    LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, PLACES, at, label, isSize, inside, create, placeAt, marked, paint, fillBlank,
+    addPlace, renamePlace, removePlace, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = HexMap;
   else window.HexMap = HexMap;
