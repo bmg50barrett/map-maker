@@ -81,6 +81,7 @@
     loot: { repo: 'Loot-Generator', page: 'index.html', web: 'https://loot.duckweed.dev/' },
     puzzle: { repo: 'puzzle-generator', page: 'index.html', web: 'https://puzzle.duckweed.dev/' },
     town: { repo: 'town-builder', page: 'index.html', web: 'https://town.duckweed.dev/' },
+    map: { repo: 'map-maker', page: 'index.html', web: 'https://map.duckweed.dev/' },
   };
 
   /** The link to a tool: its sibling folder when this page is a local file inside one of the repos, else the web. */

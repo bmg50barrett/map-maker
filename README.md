@@ -1,6 +1,6 @@
 # Map Maker (work in progress)
 
-A one-page hex map maker for D&D campaigns: mark hexes with terrain and place towns. Its address will be https://map.duckweed.dev/, or open `index.html` in a browser. The name is tentative.
+A one-page hex map maker for D&D campaigns: mark hexes with terrain and place towns. Live at https://map.duckweed.dev/, or open `index.html` in a browser. The name is tentative.
 
 The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Drafter](https://github.com/bmg50barrett/Dungeon-Maker), the [Encounter Roller](https://github.com/bmg50barrett/duckweeds-encounter-roller), the [Loot Generator](https://github.com/bmg50barrett/Loot-Generator), the [Puzzle Maker](https://github.com/bmg50barrett/puzzle-generator) and the [Town Builder](https://github.com/bmg50barrett/town-builder). `aeldara.css`, `aeldara.js` and `fonts/` are copies of Dungeon-Maker's originals; change them there and copy them here.
 
