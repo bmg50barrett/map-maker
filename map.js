@@ -407,21 +407,48 @@
     const bridges = Object.keys(mids).filter((k) => map.rivers[k]).map((k) => `M${pt(add(mids[k].m, mids[k].along, -0.17 * R))}L${pt(add(mids[k].m, mids[k].along, 0.17 * R))}`);
     return { roads: out.join(''), exits: exits.join(''), bridges: bridges.join('') };
   }
-  /** The rivers, as one SVG path, and the ends that leave the map as another. They keep so close to the borders that, drawn thick enough (0.2 R), they cover them. */
+  /**
+   * Where a river that ends at a corner flows out into water: the point and the direction (in radians), or null when no hex
+   * there is water. Water straight ahead is best; water beside the river's last stretch takes a turn off its border.
+   */
+  function mouthAt(map, v, straight, R) {
+    const turned = (w) => ({ x: straight.x * Math.cos(w) - straight.y * Math.sin(w), y: straight.x * Math.sin(w) + straight.y * Math.cos(w) });
+    const wet = (w) => {
+      const p = add(v, turned(w), 0.3 * R);
+      const h = hexAt(map, p.x, p.y, R);
+      return h && map.terrain[at(h.col, h.row)] === 'water';
+    };
+    const side = [0, (2 * Math.PI) / 3, (-2 * Math.PI) / 3].find(wet);
+    if (side === undefined) return null;
+    const flow = turned(side * 0.6);
+    return { ...(side ? add(v, turned(side), 0.2 * R) : v), angle: Math.atan2(flow.y, flow.x), flow };
+  }
+  /**
+   * The rivers, as one SVG path; the stretches with an open end as another, for those that leave the map or flow into water;
+   * and the mouths, where a river flows into water. The rivers keep so close to the borders that, drawn thick enough (0.2 R),
+   * they cover them.
+   */
   function riverPaths(map, R) {
     const { arms } = armsOf(map, 'river', R, 0.03, 0.12);
     const out = [];
     const exits = [];
+    const mouths = [];
     for (const [spot, list] of Object.entries(arms)) {
       const v = spotAt('river', spot, R);
       if (isExit(spot)) { exits.push(leave(list, v, R)); continue; }
-      if (list.length === 1) out.push(curve(list[0].m, add(list[0].m, list[0].into, 0.2 * list[0].k * R), add(v, list[0].straight, -0.15 * R), v));
+      if (list.length === 1) {
+        const [{ m, into, k, straight }] = list;
+        const mouth = mouthAt(map, v, straight, R);
+        const end = mouth || v;
+        (mouth ? exits : out).push(curve(m, add(m, into, 0.2 * k * R), add(end, mouth ? mouth.flow : straight, -0.15 * R), end));
+        if (mouth) mouths.push({ x: mouth.x, y: mouth.y, angle: mouth.angle });
+      }
       if (list.length > 2) out.push(`M${pt(v)}h0.01`); // (fills the middle of a fork)
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
         out.push(curve(list[i].m, add(list[i].m, list[i].into, 0.44 * list[i].k * R), add(list[j].m, list[j].into, 0.44 * list[j].k * R), list[j].m));
       }
     }
-    return { rivers: out.join(''), exits: exits.join('') };
+    return { rivers: out.join(''), exits: exits.join(''), mouths };
   }
 
   // ---- share links: #v=5&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&rx=&ix=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----

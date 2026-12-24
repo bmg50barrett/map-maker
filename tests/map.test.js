@@ -148,12 +148,24 @@ test('drawings are smooth paths with no broken numbers', () => {
   for (let c = 0; c < 6; c++) for (let r = 0; r < 6; r++) m = M.addLines(M.addLines(m, 'road', M.linksOf(m, c, r).slice(c % 3)), 'river', M.linksOf(m, c, r, 'river').slice(r % 4));
   m = M.addPlace(m, 'town', 2, 2);
   const { roads, bridges, exits } = M.roadPaths(m, 50);
-  for (const d of [roads, bridges, exits, ...Object.values(M.riverPaths(m, 50))]) assert.ok(d && !/NaN|undefined|Infinity|e-/.test(d));
+  for (const d of [roads, bridges, exits, M.riverPaths(m, 50).rivers, M.riverPaths(m, 50).exits]) assert.ok(d && !/NaN|undefined|Infinity|e-/.test(d));
   const size = M.extent(6, 6, 50);
-  for (const d of [roads, exits, ...Object.values(M.riverPaths(m, 50))]) for (const [, x, y] of d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) {
+  for (const d of [roads, exits, M.riverPaths(m, 50).rivers, M.riverPaths(m, 50).exits]) for (const [, x, y] of d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) {
     assert.ok(+x > -40 && +y > -40 && +x < size.width + 40 && +y < size.height + 40, `${x} ${y} is far off the map`);
   }
   assert.deepStrictEqual(M.roadPaths(M.create(), 50), { roads: '', exits: '', bridges: '' });
+});
+test('a river that ends at water flows into it', () => {
+  const river = M.addLines(M.create(5, 5), 'river', ['2,2,s']); // (its ends touch 2,2 and 2,3, and 1,2 to the left and 3,2 to the right)
+  const mouths = (...wet) => M.riverPaths(wet.reduce((m, [c, r]) => M.paint(m, c, r, 'water'), river), 50).mouths;
+  assert.deepStrictEqual(mouths(), []);
+  assert.deepStrictEqual(mouths([0, 0], [4, 4]), []);
+  assert.strictEqual(mouths([3, 2])[0].angle, 0);
+  assert.strictEqual(mouths([1, 2], [3, 2]).length, 2);
+  for (const wet of [[2, 2], [2, 3], [1, 2], [3, 2]]) for (const { x, y } of mouths(wet)) assert.ok(Math.hypot(x - M.center(...wet, 50).x, y - M.center(...wet, 50).y) < 51, 'in or at the water hex');
+  assert.strictEqual(mouths([2, 2]).length, 2, 'water beside it');
+  const on = M.addLines(M.paint(river, 3, 2, 'water'), 'river', ['2,2,d']);
+  assert.strictEqual(M.riverPaths(on, 50).mouths.length, 1, 'only where it ends (now at 3,1 or 3,2)');
 });
 test('roads and rivers can leave the map, and only there', () => {
   for (const [cols, rows] of [[5, 5], [4, 7], [1, 3], [3, 1], [1, 1]]) {

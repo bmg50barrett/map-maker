@@ -178,6 +178,8 @@
   .lines path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .river-edge { stroke: var(--river-mark); stroke-width: 11; }
   .river { stroke: var(--river); stroke-width: 7; }
+  .lines .mouth { fill: url(#mouthFill); }
+  .lines .mouth-bank { stroke: url(#mouthBank); stroke-width: 2; stroke-linecap: butt; }
   .lines .open { stroke-linecap: butt; } /* off the map: cut off, not ended */
   .road-edge { stroke: var(--road-mark); stroke-width: 7.5; }
   .road { stroke: var(--road); stroke-width: 4.2; }
@@ -677,10 +679,15 @@ function draw() {
   if (naming && !HexMap.placeAt(map, naming.col, naming.row)) stopNaming(false); // (its map was replaced)
   held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); drawPlaces(); fit();
 }
+// A river's mouth, flowing to the right from 0,0: it widens, and its color and banks fade away into the water.
+const fade = (id, color, to) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${to}" y1="0" y2="0"><stop style="stop-color:var(${color})"/><stop offset="1" style="stop-color:var(${color});stop-opacity:0"/></linearGradient>`;
+const MOUTH_FADES = `<defs>${fade('mouthFill', '--river', 26)}${fade('mouthBank', '--river-mark', 15)}</defs>`;
+const MOUTH = '<path class="mouth" d="M-1-3.700C7-3.700 14-8 26-17V17C14 8 7 3.700-1 3.700z"/><path class="mouth-bank" d="M-1-4.500C6-4.500 11-7.500 17-12M-1 4.500C6 4.500 11 7.500 17 12"/>';
 function drawLines() {
   const road = HexMap.roadPaths(map, R), river = HexMap.riverPaths(map, R);
   const path = (name, d) => (d ? `<path class="${name}" d="${d}"/>` : '');
-  $('lineLayer').innerHTML = path('river-edge', river.rivers) + path('river-edge open', river.exits) + path('river', river.rivers) + path('river open', river.exits)
+  const mouths = river.mouths.map(m => `<g transform="translate(${m.x.toFixed(1)} ${m.y.toFixed(1)}) rotate(${(m.angle * 180 / Math.PI).toFixed(1)})">${MOUTH}</g>`).join('');
+  $('lineLayer').innerHTML = path('river-edge', river.rivers) + path('river-edge open', river.exits) + path('river', river.rivers) + path('river open', river.exits) + (mouths && MOUTH_FADES + mouths)
     + path('bridge-edge', road.bridges) + path('road-edge', road.roads) + path('road-edge open', road.exits)
     + path('road', road.roads) + path('road open', road.exits) + path('bridge', road.bridges);
 }
@@ -797,7 +804,8 @@ function mark({ col, row }) {
   if (map === before) return;
   drawHex(col, row);
   if (map.places !== before.places) drawPlaces();
-  if (map.roads !== before.roads || map.rivers !== before.rivers) drawLines();
+  const wet = m => m.terrain[HexMap.at(col, row)] === 'water';
+  if (map.roads !== before.roads || map.rivers !== before.rivers || wet(map) !== wet(before)) drawLines(); // (rivers flow into water)
 }
 // Roads and rivers go from spot to spot: hex centers for a road, hex corners for a river, and the exits just off the map for both (see spotAt in map.js).
 let aim = null; // the spot under the pointer
