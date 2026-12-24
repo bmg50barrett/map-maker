@@ -166,6 +166,8 @@
   /* a marker's name being typed, right where its label is */
   .map-box input.naming { position: absolute; width: auto; height: 32px; padding: 0 8px; font-family: var(--font-display); font-size: 18px; text-align: center; background: var(--sheet); border: 2px solid var(--wine); outline: none; }
   .naming[hidden] { display: none; }
+  .hint-by-pointer { position: fixed; z-index: 30; left: 0; top: 0; padding: 4px 10px; font-size: 15px; line-height: 1.4; white-space: nowrap; pointer-events: none; color: var(--ink); background: var(--sheet); border: 1px solid var(--gold); }
+  .hint-by-pointer[hidden] { display: none; }
   .cell { fill: var(--sheet); stroke: var(--write-in); stroke-width: 1.5; }
   .art { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .art .solid { fill: currentColor; stroke: none; }
@@ -232,7 +234,7 @@
     .sheet { padding: 20px 14px; }
   }
   @media print {
-    .panel, .sheet-top, .notice, .zoom, .status, .share-toast { display: none !important; }
+    .panel, .sheet-top, .notice, .zoom, .status, .share-toast, .hint-by-pointer { display: none !important; }
     .app, .map-head { display: block; }
     .stage { container-type: normal; }
     .map-name:has(input:placeholder-shown) { display: none; }
@@ -359,7 +361,7 @@
     <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
     <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b> and <b>POI</b> (point of interest) put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
     <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon or POI, start typing its name right on the map. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
-    <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; click the last spot again to stop. Dragging back over what you just drew takes it away.</p>
+    <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Dragging back over what you just drew takes it away.</p>
     <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and the rivers along its sides. <b>Roads</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
   </aside>
 
@@ -395,6 +397,7 @@
   </main>
 </div>
 
+<div id="nodeHint" class="hint-by-pointer" role="tooltip" hidden>Click to add a node, right click to stop.</div>
 <div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden>Link has been copied to the clipboard</div>
 
 <script src="map.js"></script>
@@ -657,7 +660,7 @@ function draw() {
   svg.innerHTML = `<g>${cells}</g><g class="lines" id="lineLayer"></g><g class="numbers">${numbers}</g><polygon class="cursor" points="${POINTS}"/><g class="lines aim" id="aimLayer"></g><g id="placeLayer"></g>`;
   cursor = { col: Math.min(cursor.col, map.cols - 1), row: Math.min(cursor.row, map.rows - 1) };
   if (naming && !HexMap.placeAt(map, naming.col, naming.row)) stopNaming(false); // (its map was replaced)
-  held = null; moveCursor(cursor); aim = null; from = null; drawLines(); drawPlaces(); fit();
+  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); drawPlaces(); fit();
 }
 function drawLines() {
   const { roads, bridges } = HexMap.roadPaths(map, R), rivers = HexMap.riverPath(map, R);
@@ -666,12 +669,23 @@ function drawLines() {
 }
 /** While a road or river is being drawn: the spot under the pointer, the spot it goes on from, and the way between them. */
 function drawAim() {
+  nodeHint();
   const kind = lineOf(brush());
   if (!kind || !(aim || from)) { $('aimLayer').innerHTML = ''; return; }
   const p = spot => HexMap.spotAt(kind, spot, R);
   const dot = spot => `<circle class="spot" cx="${p(spot).x}" cy="${p(spot).y.toFixed(2)}" r="6.5"/>`;
   const way = from && aim && !stroke ? [from, ...HexMap.route(map, kind, from, aim).map(l => l.to)] : [];
   $('aimLayer').innerHTML = (way.length > 1 ? `<path class="ahead" d="M${way.map(s => `${p(s).x} ${p(s).y.toFixed(2)}`).join('L')}"/>` : '') + (from ? dot(from) : '') + (aim && aim !== from ? dot(aim) : '');
+}
+/** Beside the mouse while a road or river is drawn click by click: how to go on and how to stop. */
+function nodeHint() {
+  const hint = $('nodeHint');
+  hint.hidden = !(from && aim && mouse && !stroke);
+  if (hint.hidden) return;
+  const { width, height } = hint.getBoundingClientRect(); // (kept inside the window: left of or above the pointer at its edges)
+  const x = mouse.x + 16 + width > innerWidth - 8 ? Math.max(8, mouse.x - 12 - width) : mouse.x + 16;
+  const y = mouse.y + 20 + height > innerHeight - 8 ? mouse.y - 12 - height : mouse.y + 20;
+  hint.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
 }
 const drawHex = (col, row) => { $(`h${col}-${row}`).innerHTML = hexInner(col, row); };
 function drawPlaces(typing) { // typing: { col, row, name }, a name not finished yet
@@ -770,6 +784,7 @@ function mark({ col, row }) {
 }
 // Roads and rivers go from spot to spot: hex centers for a road, hex corners for a river (see spotAt in map.js).
 let aim = null; // the spot under the pointer
+let mouse = null; // where the mouse is over the map, in the window; null when it is elsewhere
 let from = null; // the spot a click started from: the next click draws on from there
 const near = (kind, p) => HexMap.spotNear(map, kind, p.x, p.y, R);
 /** A click on a spot: the first one starts there, each one after draws on to it, and the last spot again stops. */
@@ -866,6 +881,7 @@ function wireMap() {
     if (h) { mark(h); $('status').textContent = describe(h); }
   });
   svg.addEventListener('pointermove', e => {
+    mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
     if (pan) {
       if (!pan.moved && Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < 4) return;
       $('mapBox').scrollLeft = pan.left - (e.clientX - pan.x); $('mapBox').scrollTop = pan.top - (e.clientY - pan.y);
@@ -891,7 +907,7 @@ function wireMap() {
     const text = h ? describe(h) : '';
     if ($('status').textContent !== text) $('status').textContent = text;
   });
-  svg.addEventListener('pointerleave', () => { if (!stroke) { svg.querySelector('.cursor').classList.remove('on'); $('status').textContent = ''; aim = null; drawAim(); } });
+  svg.addEventListener('pointerleave', () => { mouse = null; if (!stroke) { svg.querySelector('.cursor').classList.remove('on'); $('status').textContent = ''; aim = null; drawAim(); } });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, () => {
     endStroke();
     svg.classList.remove('panning');
@@ -913,6 +929,12 @@ function wireMap() {
     else if (rubs(b)) { const before = map; rub(rubs(b), p); commit(map, before); }
     else { const before = map; mark(h); commit(map, before); }
     $('status').textContent = describe(h);
+  });
+  // A right click ends the road or river being drawn click by click. (Its menu stays away for as long as one of them is chosen.)
+  svg.addEventListener('contextmenu', e => {
+    if (!lineOf(brush())) return;
+    e.preventDefault();
+    from = null; drawAim();
   });
   svg.addEventListener('keydown', e => {
     const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
