@@ -1,18 +1,18 @@
 # Map Maker (work in progress)
 
-A one-page hex map maker for D&D campaigns: mark hexes with terrain, draw roads and rivers, and place towns, dungeons and points of interest. Live at https://map.duckweed.dev/, or open `index.html` in a browser. The name is tentative.
+A one-page hex map maker for D&D campaigns: mark hexes with terrain, draw roads and rivers, and place towns, dungeons, points of interest and ruins. Live at https://map.duckweed.dev/, or open `index.html` in a browser. The name is tentative.
 
 The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Drafter](https://github.com/bmg50barrett/Dungeon-Maker), the [Encounter Roller](https://github.com/bmg50barrett/duckweeds-encounter-roller), the [Loot Generator](https://github.com/bmg50barrett/Loot-Generator), the [Puzzle Maker](https://github.com/bmg50barrett/puzzle-generator) and the [Town Builder](https://github.com/bmg50barrett/town-builder). `aeldara.css`, `aeldara.js` and `fonts/` are copies of Dungeon-Maker's originals; change them there and copy them here.
 
 ## What it does
 
 - **Size:** columns and rows, 1 to 60 each, 10 x 10 to start. Hexes are flat-topped and numbered by column and row (0304 is column 3, row 4). They keep their numbers when the size changes; a smaller map cuts off what is outside it.
-- **Columns:** Map, Mark, Towns, Dungeons and Points of Interest each fold to a tab at the left, as in Dungeon Drafter.
+- **Columns:** Map, Mark, Towns, Dungeons, Points of Interest and Ruins each fold to a tab at the left, as in Dungeon Drafter.
 - **Name:** in the Map column, or click the title over the map.
 - **Terrain:** grassland, forest, hills, mountains, swamp, desert, snow, water; one to a hex. Click, or drag with a mouse; tap on a touch screen. **Fill blank hexes** gives the chosen terrain to every hex that has none.
-- **Roads** run from hex center to hex center, curve into each other and branch where they meet. **Rivers** run along the borders between hexes and cover them; a road over a river gets a bridge. Drag to draw (going back over the last stretch takes it away), or click a start and then each next point, and right click (or click the last point again) to stop.
+- **Roads** run from hex center to hex center, curve into each other and branch where they meet. **Rivers** run along the borders between hexes and cover them; a road over a river gets a bridge. Both can run on past the map's edge: a road from any outer side of a hex, a river from where a border meets the edge. Drag to draw (going back over the last stretch takes it away), or click a start and then each next point, and right click (or click the last point again) to stop.
 - **Pointer:** marks nothing. Click a marker to rename it, or drag a zoomed map around. Escape puts any tool down and goes back to the Pointer. The page starts with it.
-- **Towns, dungeons and points of interest (POIs):** one marker to a hex, on top of the terrain. Name, rename and remove them in their lists.
+- **Towns, dungeons, points of interest (POIs) and ruins:** one marker to a hex, on top of the terrain. Name, rename and remove them in their lists.
 - **Name after placing:** on, a marker you place is ready to be named right on the map: type, then Enter or a click elsewhere finishes the name and you can place the next. Off, it gets a numbered name. Click a marker to rename it.
 - **Erasing:** a whole hex (terrain, marker, its roads and the rivers along its sides), or only roads, or only rivers. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change, New Map included. A drag is one step.
 - **Keyboard:** with the map focused, the arrow keys move and Enter marks the hex. For a river they move from corner to corner.

@@ -120,7 +120,7 @@
   button.outline:disabled { opacity: 0.45; cursor: default; background: transparent; }
   .chip-body svg { flex: none; width: 34px; height: 30px; margin: -2px 0; }
 
-  /* the towns, dungeons and points of interest on the map, each with its hex, its name and a way to take it off */
+  /* the towns, dungeons, points of interest and ruins on the map, each with its hex, its name and a way to take it off */
   .places { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .places li { display: flex; align-items: center; gap: 10px; }
   .places .hex { flex: none; width: 2.6em; font-family: var(--font-display); color: var(--heading); font-variant-numeric: tabular-nums; }
@@ -166,7 +166,7 @@
   /* a marker's name being typed, right where its label is */
   .map-box input.naming { position: absolute; width: auto; height: 32px; padding: 0 8px; font-family: var(--font-display); font-size: 18px; text-align: center; background: var(--sheet); border: 2px solid var(--wine); outline: none; }
   .naming[hidden] { display: none; }
-  .hint-by-pointer { position: fixed; z-index: 30; left: 0; top: 0; padding: 4px 10px; font-size: 15px; line-height: 1.4; white-space: nowrap; pointer-events: none; color: var(--ink); background: var(--sheet); border: 1px solid var(--gold); }
+  .hint-by-pointer { position: fixed; opacity: .75; z-index: 30; left: 0; top: 0; padding: 4px 10px; font-size: 15px; line-height: 1.4; white-space: nowrap; pointer-events: none; color: var(--ink); background: var(--sheet); border: 1px solid var(--gold); }
   .hint-by-pointer[hidden] { display: none; }
   .cell { fill: var(--sheet); stroke: var(--write-in); stroke-width: 1.5; }
   .art { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -178,6 +178,7 @@
   .lines path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
   .river-edge { stroke: var(--river-mark); stroke-width: 11; }
   .river { stroke: var(--river); stroke-width: 7; }
+  .lines .open { stroke-linecap: butt; } /* off the map: cut off, not ended */
   .road-edge { stroke: var(--road-mark); stroke-width: 7.5; }
   .road { stroke: var(--road); stroke-width: 4.2; }
   .lines .bridge-edge { stroke: var(--road-mark); stroke-width: 13; stroke-linecap: butt; }
@@ -192,6 +193,8 @@
   .dungeon .walls { fill: var(--ink); }
   .dungeon .windows { fill: var(--sheet); }
   .dungeon .bars { fill: none; stroke: var(--ink); stroke-width: 1.8; }
+  .ruins .walls { fill: var(--muted); }
+  .ruins .cracks { fill: none; stroke: var(--sheet); stroke-width: 1.6; }
   .poi .walls { fill: var(--gold); }
   .poi .windows { fill: var(--sheet); }
   .place text { font-family: var(--font-display); font-size: 19px; text-anchor: middle; fill: var(--ink); stroke: var(--sheet); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
@@ -355,13 +358,24 @@
           <ul class="places" id="list-poi"></ul>
         </div>
       </section>
+      <section class="blade" id="blade-ruins" data-blade="ruins">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-ruins-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V6M10 21V6M3 6h9M3 3h7M15 21v-8l2 2 2-3v9"/></svg>
+          <span class="blade-title">Ruins</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-ruins-body">
+          <p class="hint" id="no-ruins">No ruins yet. Choose Ruins under Mark, then click a hex.</p>
+          <ul class="places" id="list-ruins"></ul>
+        </div>
+      </section>
     </div>
 
     <p class="info-tip" id="sizeTip" role="tooltip">How many hexes across and down, 1 to 60 each. Hexes keep their numbers when the size changes; a smaller map cuts off what is outside it, and Undo brings that back.</p>
     <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
-    <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b> and <b>POI</b> (point of interest) put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
-    <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon or POI, start typing its name right on the map. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
-    <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Dragging back over what you just drew takes it away.</p>
+    <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b>, <b>POI</b> (point of interest) and <b>Ruins</b> put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
+    <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon, POI or ruins, start typing its name right on the map. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
+    <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Go on past the edge of the map and the road or river leaves it there. Dragging back over what you just drew takes it away.</p>
     <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and the rivers along its sides. <b>Roads</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
   </aside>
 
@@ -406,7 +420,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const R = 50; // a hex's radius in the drawing's own units; zooming only changes the size it is shown at
-const PAD = 4; // room round the edge for the outline
+const PAD = 30; // room round the edge for the roads and rivers that leave the map
 const POINTS = HexMap.corners(R);
 
 // the colors of the terrains, roads and rivers, as custom properties for both themes, so a theme change needs no redraw
@@ -419,6 +433,7 @@ const POINTS = HexMap.corners(R);
 const PLACE_ART = {
   town: '<path class="walls" d="M-24 14v-15l9-9 9 9v-13l10-11 10 11v10l5-5 7 7v16z"/><path class="windows" d="M-18 14v-8h6v8zM0-9h8v7h-8zM1 14v-9h6v9z"/>',
   dungeon: '<path class="walls" d="M-24 14v-34h10v7h9v-7h10v7h9v-7h10v34z"/><path class="windows" d="M-11 14v-9a11 11 0 0 1 22 0v9z"/><path class="bars" d="M-5.500 14v-18M0 14v-20M5.500 14v-18M-11 5h22"/>',
+  ruins: '<path class="walls" d="M-26 14v-5h52v5zM-26-25h27l-4 6h-23zM-23-19h10v28h-10zM-8-19h10l-2 28h-8zM10 9v-19l3 3 3-5 4 6v15z"/><path class="cracks" d="M-18-16v22M-3-16v22M15-2v8"/>',
   poi: '<path class="walls" d="M0 16C-4 7-14 1-14-9a14 14 0 0 1 28 0C14 1 4 7 0 16z"/><path class="windows" d="M0-17l7 8-7 8-7-8z"/>',
 };
 const marker = kind => `<g class="place ${kind}">${PLACE_ART[kind]}</g>`;
@@ -447,7 +462,7 @@ function step(from, to) {
   say(''); save(); render();
 }
 const save = () => write(KEY, map);
-function say(text) { $('notice').textContent = text; $('notice').hidden = !text; }
+function say(text) { $('notice').textContent = text; $('notice').hidden = !text; if (svg) fit(); } // (the message takes room from the map)
 
 // ---------- the settings ----------
 const hexIcon = inner => `<svg viewBox="-52 -46 104 92" aria-hidden="true">${inner}</svg>`;
@@ -511,7 +526,7 @@ function changeSize() {
   const count = (n, one, many) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
   const lost = [
     ...count(Object.keys(before.terrain).length - Object.keys(map.terrain).length, 'marked hex', 'marked hexes'),
-    ...Object.values(HexMap.LINES).flatMap(l => count(Object.keys(before[l.field]).length - Object.keys(map[l.field]).length, l.one, l.many)),
+    ...Object.values(HexMap.LINES).flatMap(l => count(Object.keys(before[l.field]).filter(key => !map[l.field][key]).length, l.one, l.many)),
     ...Object.entries(HexMap.PLACES).flatMap(([k, p]) => count(placesOf(before, k).length - placesOf(map, k).length, p.one, p.many)),
   ];
   if (lost.length) say(`The smaller map cut off ${lost.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Undo brings back what was cut.`);
@@ -663,9 +678,11 @@ function draw() {
   held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); drawPlaces(); fit();
 }
 function drawLines() {
-  const { roads, bridges } = HexMap.roadPaths(map, R), rivers = HexMap.riverPath(map, R);
-  const pair = (name, d) => (d ? `<path class="${name}-edge" d="${d}"/><path class="${name}" d="${d}"/>` : '');
-  $('lineLayer').innerHTML = pair('river', rivers) + (bridges ? `<path class="bridge-edge" d="${bridges}"/>` : '') + pair('road', roads) + (bridges ? `<path class="bridge" d="${bridges}"/>` : '');
+  const road = HexMap.roadPaths(map, R), river = HexMap.riverPaths(map, R);
+  const path = (name, d) => (d ? `<path class="${name}" d="${d}"/>` : '');
+  $('lineLayer').innerHTML = path('river-edge', river.rivers) + path('river-edge open', river.exits) + path('river', river.rivers) + path('river open', river.exits)
+    + path('bridge-edge', road.bridges) + path('road-edge', road.roads) + path('road-edge open', road.exits)
+    + path('road', road.roads) + path('road open', road.exits) + path('bridge', road.bridges);
 }
 /** While a road or river is being drawn: the spot under the pointer, the spot it goes on from, and the way between them. */
 function drawAim() {
@@ -765,8 +782,8 @@ function render() {
 // ---------- marking hexes: click, drag with a mouse, or the arrow keys and Enter ----------
 function describe({ col, row }) {
   const t = map.terrain[HexMap.at(col, row)], place = HexMap.placeAt(map, col, row);
-  const has = field => HexMap.linksOf(map, col, row).some(key => map[field][key]);
-  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.TERRAINS[t].label.toLowerCase() : 'blank'}${has('roads') ? ', road' : ''}${has('rivers') ? ', river' : ''}`;
+  const has = kind => HexMap.linksOf(map, col, row, kind).some(key => map[HexMap.LINES[kind].field][key]);
+  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.TERRAINS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('river') ? ', river' : ''}`;
 }
 function moveCursor(h) {
   cursor = h;
@@ -782,7 +799,7 @@ function mark({ col, row }) {
   if (map.places !== before.places) drawPlaces();
   if (map.roads !== before.roads || map.rivers !== before.rivers) drawLines();
 }
-// Roads and rivers go from spot to spot: hex centers for a road, hex corners for a river (see spotAt in map.js).
+// Roads and rivers go from spot to spot: hex centers for a road, hex corners for a river, and the exits just off the map for both (see spotAt in map.js).
 let aim = null; // the spot under the pointer
 let mouse = null; // where the mouse is over the map, in the window; null when it is elsewhere
 let from = null; // the spot a click started from: the next click draws on from there
@@ -820,8 +837,8 @@ function dragLine(p) {
 }
 /** The spot the keyboard is on: the hex for a road; for a river a corner, starting with the one nearest that hex's center. */
 function corner() {
+  if (aim && (brush() === 'river' || HexMap.isExit(aim))) return aim;
   if (brush() === 'road') return HexMap.at(cursor.col, cursor.row);
-  if (aim) return aim;
   const c = HexMap.center(cursor.col, cursor.row, R);
   for (const x of [R, -R, R / 2, -R / 2]) for (const y of [0, R * 0.866, -R * 0.866]) { const on = near('river', { x: c.x + x, y: c.y + y }); if (on && on.far < 0.1) return on.spot; }
   return null;
@@ -901,7 +918,7 @@ function wireMap() {
       }
       stroke.p = p;
     }
-    if (kind && e.pointerType === 'mouse') { const on = h && near(kind, p); if (!stroke) aim = on ? on.spot : null; drawAim(); }
+    if (kind && e.pointerType === 'mouse') { const on = near(kind, p); if (!stroke) aim = on ? on.spot : null; drawAim(); }
     if (e.pointerType === 'mouse') svg.querySelector('.cursor').classList.toggle('on', !!h && !kind && !rubs(brush()));
     if (h) { if (h.col !== cursor.col || h.row !== cursor.row) moveCursor(h); }
     const text = h ? describe(h) : '';
@@ -918,16 +935,16 @@ function wireMap() {
     if (leaving) { leaving = false; return; }
     const p = point(e), h = under(p), b = brush(), kind = lineOf(b);
     if (kind) { // a road or river: this is a click if the press before it did not draw a drag
-      const on = h && near(kind, p);
+      const on = near(kind, p);
       if (on && !dragged) clickSpot(kind, on.spot);
       return;
     }
+    if (rubs(b) && e.pointerType !== 'mouse') { const before = map; rub(rubs(b), p); commit(map, before); }
     if (!h || (e.pointerType === 'mouse' && !isPlace(b) && b !== 'pointer')) return;
     moveCursor(h);
     if (b === 'pointer') { if (HexMap.placeAt(map, h.col, h.row)) startNaming(h.col, h.row); }
     else if (isPlace(b)) placeMarker(h);
-    else if (rubs(b)) { const before = map; rub(rubs(b), p); commit(map, before); }
-    else { const before = map; mark(h); commit(map, before); }
+    else if (!rubs(b)) { const before = map; mark(h); commit(map, before); }
     $('status').textContent = describe(h);
   });
   // A right click ends the road or river being drawn click by click. (Its menu stays away for as long as one of them is chosen.)
@@ -947,12 +964,16 @@ function wireMap() {
       }
       const h = { col: cursor.col + go[0], row: cursor.row + go[1] };
       if (HexMap.inside(map, h.col, h.row)) { moveCursor(h); $(`h${h.col}-${h.row}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (brush() === 'road') { aim = HexMap.at(h.col, h.row); drawAim(); } }
+      else if (brush() === 'road') { // off the map's edge
+        const spot = HexMap.stepFrom(map, 'road', HexMap.at(cursor.col, cursor.row), go[0], go[1]);
+        if (HexMap.isExit(spot)) { aim = spot; drawAim(); }
+      }
     } else if (e.key === 'Enter' || e.key === ' ') {
       const b = brush();
       if (b === 'pointer') { if (HexMap.placeAt(map, cursor.col, cursor.row)) startNaming(cursor.col, cursor.row); }
       else if (isPlace(b)) placeMarker(cursor);
       else if (lineOf(b)) { if (corner()) clickSpot(b, corner()); }
-      else if (rubs(b)) commit(HexMap.removeLines(map, rubs(b), HexMap.linksOf(map, cursor.col, cursor.row)));
+      else if (rubs(b)) commit(HexMap.removeLines(map, rubs(b), HexMap.linksOf(map, cursor.col, cursor.row, rubs(b))));
       else { const before = map; mark(cursor); commit(map, before); }
     } else return;
     e.preventDefault();

@@ -11,7 +11,7 @@
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 4; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers)
+  const LINK_VERSION = 5; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -59,6 +59,7 @@
     town: { label: 'Town', one: 'town', many: 'towns', code: 't' },
     dungeon: { label: 'Dungeon', one: 'dungeon', many: 'dungeons', code: 'd' },
     poi: { label: 'POI', one: 'point of interest', many: 'points of interest', code: 'p' },
+    ruins: { label: 'Ruins', one: 'ruin', many: 'ruins', code: 'u' },
   };
   // What is drawn along the links between hexes. `code` is its part of a share link: never change or reuse one. `fill` and
   // `mark` are its color and the color of its edges, in Parchment and in Lamplight.
@@ -100,7 +101,7 @@
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) if (!next[at(c, r)]) next[at(c, r)] = terrain;
     return Object.keys(next).length === Object.keys(map.terrain).length ? map : { ...map, terrain: next };
   }
-  /** Put a town, dungeon or point of interest on a hex; one place to a hex. Without a name it is the first free "Town 1", "Town 2"... */
+  /** Put a town, dungeon, point of interest or ruins on a hex; one place to a hex. Without a name it is the first free "Town 1", "Town 2"... */
   function addPlace(map, kind, col, row, name) {
     if (!PLACES[kind] || !inside(map, col, row) || placeAt(map, col, row)) return map;
     const { label: word } = PLACES[kind];
@@ -121,45 +122,68 @@
   }
   /** Clear a hex of everything: its terrain, its place, the roads into it and the rivers along its sides. */
   function erase(map, col, row) {
-    const links = linksOf(map, col, row);
-    return removeLines(removeLines(removePlace(paint(map, col, row, null), col, row), 'road', links), 'river', links);
+    return ['road', 'river'].reduce((m, kind) => removeLines(m, kind, linksOf(m, col, row, kind)), removePlace(paint(map, col, row, null), col, row));
   }
 
-  /** Every pair of hexes that touch on a map of this size, by key, with the corners at the two ends of their shared border;
-      and, for roads (by hex) and rivers (by corner), which spots lead to which. */
-  // A hex keeps the links to its neighbors below (s) and to the right (u for the upper one, d for the lower), so each pair has
-  // one key. A corner's name is its place in half radii across and half hex heights down, as whole numbers.
+  // A link is a pair of hexes that touch: a road runs from one center to the other, a river along the border they share. The
+  // pair's key belongs to its upper or left hex, with a side: s below it, u to its upper right, d to its lower right.
+  // A corner's name is its place in half radii across and half hex heights down, as whole numbers.
+  /** A link's hexes a and b, and the corners u and v at the ends of their border. */
+  function pair(c, r, side) {
+    const odd = c & 1;
+    const x = 2 + 3 * c;
+    const y = 2 * r + 1 + odd;
+    if (side === 's') return { a: [c, r], b: [c, r + 1], u: at(x - 1, y + 1), v: at(x + 1, y + 1) };
+    if (side === 'd') return { a: [c, r], b: [c + 1, r + odd], u: at(x + 1, y + 1), v: at(x + 2, y) };
+    return { a: [c, r], b: [c + 1, r + odd - 1], u: at(x + 1, y - 1), v: at(x + 2, y) };
+  }
+  /** Everything a road or river can run along on a map of this size: `all` has each link by key with the two spots it joins
+      (hexes for roads, corners for rivers), `nodes` the links at each spot, and `exits` the links that leave the map. */
+  // An exit leads to a spot of its own just off the map. A road leaves over any outer side of a hex: its key is the usual one
+  // for a pair, with only one of the hexes on the map. A river leaves where a border meets the map's edge, straight on: its key
+  // is the border's with the end it leaves at, u or v. An exit's spot has its key as its name, for a road with a or b, the hex that is off the map.
   let lastLinks = null;
   function links({ cols, rows }) {
     if (lastLinks && lastLinks.cols === cols && lastLinks.rows === rows) return lastLinks;
-    const all = {};
+    const all = { road: {}, river: {} };
     const nodes = { road: {}, river: {} };
-    const join = (kind, a, b, key) => { (nodes[kind][a] ||= []).push({ to: b, key }); (nodes[kind][b] ||= []).push({ to: a, key }); };
-    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-      const odd = c & 1;
-      const x = 2 + 3 * c;
-      const y = 2 * r + 1 + odd;
-      for (const [side, c2, r2, u, v] of [
-        ['s', c, r + 1, at(x - 1, y + 1), at(x + 1, y + 1)],
-        ['d', c + 1, r + odd, at(x + 1, y + 1), at(x + 2, y)],
-        ['u', c + 1, r + odd - 1, at(x + 1, y - 1), at(x + 2, y)],
-      ]) {
-        if (!inside({ cols, rows }, c2, r2)) continue;
-        const key = `${at(c, r)},${side}`;
-        all[key] = { key, a: at(c, r), b: at(c2, r2), u, v };
-        join('road', at(c, r), at(c2, r2), key);
-        join('river', u, v, key);
-      }
+    const exits = { road: [], river: [] }; // (share links count on the order of these)
+    const join = (kind, a, b, key, out) => {
+      all[kind][key] = { key, ends: [a, b], out };
+      (nodes[kind][a] ||= []).push({ to: b, key });
+      (nodes[kind][b] ||= []).push({ to: a, key });
+      if (out) exits[kind].push(key);
+    };
+    const size = { cols, rows };
+    const borders = [];
+    for (let c = -1; c < cols; c++) for (let r = -1; r <= rows; r++) for (const side of ['s', 'd', 'u']) {
+      const { a, b, u, v } = pair(c, r, side);
+      const key = `${at(c, r)},${side}`;
+      const [inA, inB] = [inside(size, ...a), inside(size, ...b)];
+      if (inA && inB) {
+        join('road', at(...a), at(...b), key, false);
+        join('river', u, v, key, false);
+        borders.push({ key, u, v });
+      } else if (inA) join('road', at(...a), `${key},b`, key, true);
+      else if (inB) join('road', at(...b), `${key},a`, key, true);
     }
-    lastLinks = { cols, rows, all, nodes };
+    const open = borders.flatMap(({ key, u, v }) => [[u, `${key},u`], [v, `${key},v`]]).filter(([corner]) => nodes.river[corner].length === 1);
+    for (const [corner, key] of open) join('river', corner, key, key, true);
+    lastLinks = { cols, rows, all, nodes, exits };
     return lastLinks;
   }
-  /** The keys of the links between a hex and its neighbors. */
-  const linksOf = (map, col, row) => (links(map).nodes.road[at(col, row)] || []).map((l) => l.key);
+  const isExit = (spot) => spot.split(',').length > 2;
+  /** The keys of the roads that can run into a hex, or of the rivers that can run along its sides, exits included. */
+  function linksOf(map, col, row, kind = 'road') {
+    const { all, nodes } = links(map);
+    const keys = (nodes.road[at(col, row)] || []).map((l) => l.key);
+    if (kind === 'road') return keys;
+    return keys.filter((k) => all.river[k]).flatMap((k) => [k, `${k},u`, `${k},v`]).filter((k) => all.river[k]);
+  }
   /** Add roads or rivers along these links. */
   function addLines(map, kind, keys) {
     const { field } = LINES[kind];
-    const { all } = links(map);
+    const all = links(map).all[kind];
     const fresh = keys.filter((k) => all[k] && !map[field][k]);
     return fresh.length ? { ...map, [field]: { ...map[field], ...Object.fromEntries(fresh.map((k) => [k, true])) } } : map;
   }
@@ -170,21 +194,29 @@
     for (const k of keys) delete next[k];
     return { ...map, [field]: next };
   }
-  /** Change the size. Hexes keep their numbers; those outside the new size are cut off. */
+  /** Change the size. Hexes keep their numbers; those outside the new size are cut off. A road or river that ran on into them now
+      leaves the map there. */
   function resize(map, cols, rows) {
     if (!isSize(cols) || !isSize(rows)) throw new RangeError(`a map is 1 to ${MAX_SIZE} hexes each way`);
     if (cols === map.cols && rows === map.rows) return map;
     const next = { ...map, cols, rows };
     next.terrain = Object.fromEntries(Object.entries(map.terrain).filter(([key]) => inside(next, ...key.split(',').map(Number))));
     next.places = map.places.filter((p) => inside(next, p.col, p.row));
-    const { all } = links(next);
-    for (const { field } of Object.values(LINES)) next[field] = Object.fromEntries(Object.entries(map[field]).filter(([key]) => all[key]));
-    return next;
+    const { all, exits } = links(next);
+    for (const [kind, { field }] of Object.entries(LINES)) next[field] = Object.fromEntries(Object.entries(map[field]).filter(([key]) => all[kind][key]));
+    // (a cut road is an exit by itself, as its key is the same; a river needs one where it is cut)
+    const before = links(map).nodes.river;
+    const cut = exits.river.filter((key) => {
+      const [corner] = all.river[key].ends;
+      return next.rivers[key.slice(0, -2)] && (before[corner] || []).some((l) => map.rivers[l.key] && !all.river[l.key]);
+    });
+    return addLines(next, 'river', cut);
   }
 
   // ---- geometry: R is the distance from a hex's center to its corners ---------------------------------------------
 
   const H = Math.sqrt(3); // a hex is H * R tall
+  const PAST = 0.5; // how far past the map's edge a road or river is drawn, in radii
   const center = (col, row, R) => ({ x: R * (1 + 1.5 * col), y: R * H * (row + 0.5 + (col % 2 ? 0.5 : 0)) });
   const extent = (cols, rows, R) => ({ width: R * (1.5 * cols + 0.5), height: R * H * (rows + (cols > 1 ? 0.5 : 0)) });
   /** The six corners of a hex centered on 0,0, as an SVG points list. */
@@ -210,29 +242,38 @@
 
   // ---- drawing roads and rivers -----------------------------------------------------------------------------------
   // A road goes from spot to spot, a spot being a hex ('2,3'); a river's spots are the corners of the hexes.
+  // Exits have spots of their own, off the map (see links).
 
   const two = (key) => key.split(',').slice(0, 2).map(Number);
   /** Where a spot is. */
   function spotAt(kind, spot, R) {
     const [x, y] = two(spot);
+    if (isExit(spot)) {
+      const [, , side, end] = spot.split(',');
+      const p = pair(x, y, side);
+      const from = kind === 'road' ? center(...(end === 'a' ? p.b : p.a), R) : spotAt(kind, p[end], R);
+      const to = kind === 'road' ? center(...p[end], R) : add(from, add(from, spotAt(kind, p[end === 'u' ? 'v' : 'u'], R), -1));
+      return add(from, unit(add(to, from, -1)), (kind === 'road' ? H / 2 + PAST : PAST) * R);
+    }
     return kind === 'road' ? center(x, y, R) : { x: (x * R) / 2, y: (y * R * H) / 2 };
   }
   /** The spot nearest a point, with its distance in radii, or null when there is none near. */
   function spotNear(map, kind, x, y, R) {
     const far = (spot) => { const p = spotAt(kind, spot, R); return Math.hypot(p.x - x, p.y - y) / R; };
+    const { nodes, exits } = links(map);
+    let best = null;
+    const see = (spot) => { const d = far(spot); if (!best || d < best.far) best = { spot, far: d }; };
     if (kind === 'road') {
       const h = hexAt(map, x, y, R);
-      return h && { spot: at(h.col, h.row), far: far(at(h.col, h.row)) };
+      if (h) see(at(h.col, h.row));
+      if (h && best.far < 0.7) return best; // (well inside a hex, it is the hex that is meant)
+    } else {
+      const cx = Math.round((2 * x) / R);
+      const cy = Math.round((2 * y) / (R * H));
+      for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) if (nodes.river[at(cx + i, cy + j)]) see(at(cx + i, cy + j));
     }
-    const known = links(map).nodes.river;
-    const cx = Math.round((2 * x) / R);
-    const cy = Math.round((2 * y) / (R * H));
-    let best = null;
-    for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) {
-      const spot = at(cx + i, cy + j);
-      if (known[spot] && (!best || far(spot) < best.far)) best = { spot, far: far(spot) };
-    }
-    return best;
+    for (const key of exits[kind]) see(links(map).all[kind][key].ends[1]);
+    return best && (best.far < 1 || hexAt(map, x, y, R)) ? best : null;
   }
   /** The links on the way from one spot to another: the shortest way, and of those the one nearest a straight line. */
   function route(map, kind, from, to) {
@@ -270,13 +311,13 @@
   /** The road or river already there that a point is on, or null. */
   function lineNear(map, kind, x, y, R) {
     const h = hexAt(map, x, y, R);
-    if (!h) return null;
+    const { all, exits } = links(map);
     let best = null;
-    for (const key of linksOf(map, h.col, h.row)) {
+    for (const key of [...(h ? linksOf(map, h.col, h.row, kind) : []), ...exits[kind]]) {
       if (!map[LINES[kind].field][key]) continue;
-      const l = links(map).all[key];
-      const [a, b] = (kind === 'road' ? [l.a, l.b] : [l.u, l.v]).map((s) => spotAt(kind, s, R));
-      const t = Math.max(0.2, Math.min(0.8, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)));
+      const { ends, out } = all[kind][key];
+      const [a, b] = ends.map((s) => spotAt(kind, s, R));
+      const t = Math.max(0.2, Math.min(out ? 1 : 0.8, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)));
       const far = Math.hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y) / R;
       if (far < (kind === 'road' ? 0.38 : 0.3) && (!best || far < best.far)) best = { key, far };
     }
@@ -298,41 +339,46 @@
   const curve = (a, b, c, d) => `M${pt(a)}C${pt(b)} ${pt(c)} ${pt(d)}`;
 
   /** The arms at every spot: from the middle of each link into the spot. `m` is where the line crosses the middle, `into` its
-      direction there. Both sides of a link share them, so the line runs smoothly from spot to spot. */
+      direction there, and `k` the reach of its curves (less for an exit, which is shorter). Both sides of a link share them, so the line runs smoothly from spot to spot. */
   function armsOf(map, kind, R, shift, turn) {
     const arms = {};
     const mids = {};
-    const { all } = links(map);
+    const all = links(map).all[kind];
     for (const key of Object.keys(map[LINES[kind].field]).sort()) {
-      const l = all[key];
-      if (!l) continue;
-      const ends = kind === 'road' ? [l.a, l.b] : [l.u, l.v];
+      if (!all[key]) continue;
+      const { ends } = all[key];
       const [a, b] = ends.map((s) => spotAt(kind, s, R));
       const dir = unit(add(b, a, -1));
+      const k = Math.hypot(b.x - a.x, b.y - a.y) / (R * (kind === 'road' ? H : 1));
       const m = add({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, { x: -dir.y, y: dir.x }, shift * R * bend(key, 1));
       const w = turn * bend(key, 2);
       const along = { x: dir.x * Math.cos(w) - dir.y * Math.sin(w), y: dir.x * Math.sin(w) + dir.y * Math.cos(w) };
       const back = { x: -along.x, y: -along.y };
       mids[key] = { m, along };
-      (arms[ends[0]] ||= []).push({ m, into: back, straight: { x: -dir.x, y: -dir.y } });
-      (arms[ends[1]] ||= []).push({ m, into: along, straight: dir });
+      (arms[ends[0]] ||= []).push({ m, k, into: back, straight: { x: -dir.x, y: -dir.y } });
+      (arms[ends[1]] ||= []).push({ m, k, into: along, straight: dir });
     }
     return { arms, mids };
   }
 
+  /** The last bit of a road or river that leaves the map. */
+  const leave = ([{ m, into, straight }], v, R) => curve(m, add(m, into, 0.12 * R), add(v, straight, -0.12 * R), v);
+
   /**
-   * The roads, as one SVG path, and a second path with a short straight deck wherever a road crosses a river. At each hex the
+   * The roads, as one SVG path, the ends that leave the map as another (to be drawn with open ends), and a third with a short straight deck wherever a road crosses a river. At each hex the
    * two arms that are most in line make one smooth curve, and every other arm bends into it, as a side road does. Where there
    * is a place, the curve goes right through the center of the hex; elsewhere it may cut the corner a little.
    */
   function roadPaths(map, R) {
     const { arms, mids } = armsOf(map, 'road', R, 0.13, 0.2);
     const out = [];
+    const exits = [];
     for (const [spot, list] of Object.entries(arms)) {
       const v = spotAt('road', spot, R);
+      if (isExit(spot)) { exits.push(leave(list, v, R)); continue; }
       if (list.length === 1) {
-        const [{ m, into }] = list;
-        out.push(curve(m, add(m, into, 0.4 * R), add(v, into, -0.25 * R), v));
+        const [{ m, into, k }] = list;
+        out.push(curve(m, add(m, into, 0.4 * k * R), add(v, into, -0.25 * R), v));
         continue;
       }
       let main = null;
@@ -344,10 +390,10 @@
       const flow = unit(add(a.into, b.into, -1)); // the way the main road runs through the middle, from a to b
       let mid = v;
       if (placeAt(map, ...two(spot))) {
-        out.push(curve(a.m, add(a.m, a.into, 0.4 * R), add(v, flow, -0.28 * R), v), curve(v, add(v, flow, 0.28 * R), add(b.m, b.into, 0.4 * R), b.m));
+        out.push(curve(a.m, add(a.m, a.into, 0.4 * a.k * R), add(v, flow, -0.28 * R), v), curve(v, add(v, flow, 0.28 * R), add(b.m, b.into, 0.4 * b.k * R), b.m));
       } else {
-        const c1 = add(a.m, a.into, 0.58 * R);
-        const c2 = add(b.m, b.into, 0.58 * R);
+        const c1 = add(a.m, a.into, 0.58 * a.k * R);
+        const c2 = add(b.m, b.into, 0.58 * b.k * R);
         out.push(curve(a.m, c1, c2, b.m));
         mid = { x: (a.m.x + 3 * c1.x + 3 * c2.x + b.m.x) / 8, y: (a.m.y + 3 * c1.y + 3 * c2.y + b.m.y) / 8 };
       }
@@ -355,68 +401,76 @@
         if (c === a || c === b) continue;
         const lean = dot(c.into, flow) >= 0 ? 1 : -1;
         const join = unit(add({ x: c.into.x * 0.55, y: c.into.y * 0.55 }, flow, lean * 0.85));
-        out.push(curve(c.m, add(c.m, c.into, 0.36 * R), add(mid, join, -0.36 * R), mid));
+        out.push(curve(c.m, add(c.m, c.into, 0.36 * c.k * R), add(mid, join, -0.36 * R), mid));
       }
     }
     const bridges = Object.keys(mids).filter((k) => map.rivers[k]).map((k) => `M${pt(add(mids[k].m, mids[k].along, -0.17 * R))}L${pt(add(mids[k].m, mids[k].along, 0.17 * R))}`);
-    return { roads: out.join(''), bridges: bridges.join('') };
+    return { roads: out.join(''), exits: exits.join(''), bridges: bridges.join('') };
   }
-  /** The rivers, as one SVG path. They keep so close to the borders that, drawn thick enough (0.2 R), they cover them. */
-  function riverPath(map, R) {
+  /** The rivers, as one SVG path, and the ends that leave the map as another. They keep so close to the borders that, drawn thick enough (0.2 R), they cover them. */
+  function riverPaths(map, R) {
     const { arms } = armsOf(map, 'river', R, 0.03, 0.12);
     const out = [];
+    const exits = [];
     for (const [spot, list] of Object.entries(arms)) {
       const v = spotAt('river', spot, R);
-      if (list.length === 1) out.push(curve(list[0].m, add(list[0].m, list[0].into, 0.2 * R), add(v, list[0].straight, -0.15 * R), v));
+      if (isExit(spot)) { exits.push(leave(list, v, R)); continue; }
+      if (list.length === 1) out.push(curve(list[0].m, add(list[0].m, list[0].into, 0.2 * list[0].k * R), add(v, list[0].straight, -0.15 * R), v));
       if (list.length > 2) out.push(`M${pt(v)}h0.01`); // (fills the middle of a fork)
       for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-        out.push(curve(list[i].m, add(list[i].m, list[i].into, 0.44 * R), add(list[j].m, list[j].into, 0.44 * R), list[j].m));
+        out.push(curve(list[i].m, add(list[i].m, list[i].into, 0.44 * list[i].k * R), add(list[j].m, list[j].into, 0.44 * list[j].k * R), list[j].m));
       }
     }
-    return out.join('');
+    return { rivers: out.join(''), exits: exits.join('') };
   }
 
-  // ---- share links: #v=4&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&t=<towns>&d=<dungeons>&p=<points of interest> ----
+  // ---- share links: #v=5&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&rx=&ix=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
   // end are left out. r and i read them the same way: a letter says which of a hex's own links (see links) have a road or river,
   // a to g for 1 to 7,
-  // adding 1 for s, 2 for d and 4 for u. t, d and p are col:row:name, joined by commas. Old links must keep opening: a change
+  // adding 1 for s, 2 for d and 4 for u. rx and ix go through the exits in the order links() lists them, with x for each in use. t, d, p and u are col:row:name, joined by commas. Old links must keep opening: a change
   // to this format takes a new LINK_VERSION, and parseLink keeps reading the old ones.
 
-  /** A letter for every hex, row by row, as a short text; `letter` gives '-' for nothing. */
-  function pack(map, letter) {
+  /** A letter for each of these, as a short text; `letter` gives '-' for nothing. */
+  function pack(list, letter) {
     let text = '';
     let run = '-';
     let count = 0;
     const flush = () => { if (count) text += run + (count > 1 ? count : ''); };
-    for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
-      const l = letter(at(c, r));
+    for (const one of list) {
+      const l = letter(one);
       if (l === run) count++;
       else { flush(); run = l; count = 1; }
     }
     if (run !== '-') flush();
     return text;
   }
-  /** Read such a text back: calls each(hex, letter) for the hexes that have one. */
-  function unpack(map, text, each) {
-    const cells = map.cols * map.rows;
+  /** Read such a text back: calls each(one, letter) for those that have a letter. */
+  function unpack(list, text, each) {
     let i = 0;
     for (const [, letter, n] of (text || '').matchAll(/([a-z-])(\d*)/g)) {
-      const end = Math.min(cells, i + (n ? +n : 1));
-      if (letter !== '-') for (let k = i; k < end; k++) each(at(k % map.cols, Math.floor(k / map.cols)), letter);
+      const end = Math.min(list.length, i + (n ? +n : 1));
+      if (letter !== '-') for (let k = i; k < end; k++) each(list[k], letter);
       i = end;
     }
   }
+  /** The hexes, row by row. */
+  const hexes = ({ cols, rows }) => Array.from({ length: cols * rows }, (_, i) => at(i % cols, Math.floor(i / cols)));
   const SIDES = ['s', 'd', 'u'];
 
   function toLink(map) {
-    const h = pack(map, (hex) => (map.terrain[hex] ? TERRAINS[map.terrain[hex]].code : '-'));
+    const cells = hexes(map);
+    const { all, exits } = links(map);
+    const h = pack(cells, (hex) => (map.terrain[hex] ? TERRAINS[map.terrain[hex]].code : '-'));
     const parts = [`v=${LINK_VERSION}`, `s=${map.cols}x${map.rows}`];
     if (map.name) parts.push(`n=${encodeURIComponent(map.name)}`);
     if (h) parts.push(`h=${h}`);
-    for (const { field, code } of Object.values(LINES)) {
-      const text = pack(map, (hex) => '-abcdefg'[SIDES.reduce((n, side, i) => n + (map[field][`${hex},${side}`] ? 1 << i : 0), 0)]);
+    for (const [kind, { field, code }] of Object.entries(LINES)) {
+      const has = (key) => map[field][key] && !all[kind][key].out;
+      const text = pack(cells, (hex) => '-abcdefg'[SIDES.reduce((n, side, i) => n + (has(`${hex},${side}`) ? 1 << i : 0), 0)]);
       if (text) parts.push(`${code}=${text}`);
+      const ends = pack(exits[kind], (key) => (map[field][key] ? 'x' : '-'));
+      if (ends) parts.push(`${code}x=${ends}`);
     }
     for (const [kind, { code }] of Object.entries(PLACES)) {
       const list = map.places.filter((p) => p.kind === kind).map((p) => `${p.col + 1}:${p.row + 1}:${encodeURIComponent(p.name)}`);
@@ -439,12 +493,16 @@
       if (!size || !isSize(+size[1]) || !isSize(+size[2])) return null;
       const map = create(+size[1], +size[2]);
       map.name = cleanName(decodeURIComponent(got.n || ''));
-      unpack(map, got.h, (hex, letter) => { if (BY_CODE[letter]) map.terrain[hex] = BY_CODE[letter]; });
+      const cells = hexes(map);
+      const { all, exits } = links(map);
+      unpack(cells, got.h, (hex, letter) => { if (BY_CODE[letter]) map.terrain[hex] = BY_CODE[letter]; });
       let out = map;
       for (const [kind, { code }] of Object.entries(LINES)) {
         const keys = [];
-        unpack(map, got[code], (hex, letter) => SIDES.forEach((side, i) => { if ((letter.charCodeAt(0) - 96) & (1 << i)) keys.push(`${hex},${side}`); }));
-        out = addLines(out, kind, keys);
+        unpack(cells, got[code], (hex, letter) => SIDES.forEach((side, i) => { if ((letter.charCodeAt(0) - 96) & (1 << i)) keys.push(`${hex},${side}`); }));
+        const ends = [];
+        unpack(exits[kind], got[`${code}x`], (key) => ends.push(key));
+        out = addLines(out, kind, [...keys.filter((k) => all[kind][k] && !all[kind][k].out), ...ends]);
       }
       for (const [kind, { code }] of Object.entries(PLACES)) for (const p of (got[code] || '').split(',').filter(Boolean)) {
         const [c, r, name] = p.split(':');
@@ -459,7 +517,7 @@
   const HexMap = {
     LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, PLACES, LINES, at, label, isSize, inside, create, placeAt, marked, paint, fillBlank,
     addPlace, renamePlace, removePlace, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
-    linksOf, addLines, removeLines, spotAt, spotNear, route, stepFrom, lineNear, roadPaths, riverPath,
+    linksOf, isExit, addLines, removeLines, spotAt, spotNear, route, stepFrom, lineNear, roadPaths, riverPaths,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = HexMap;
   else window.HexMap = HexMap;
