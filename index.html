@@ -118,7 +118,7 @@
   .error:empty { display: none; }
   .link-btn:disabled { opacity: 0.55; cursor: default; }
   button.outline:disabled { opacity: 0.45; cursor: default; background: transparent; }
-  .chip-body svg { flex: none; width: 34px; height: 30px; margin: -2px 0; }
+  .chip-body svg { flex: none; overflow: visible; width: 34px; height: 30px; margin: -2px 0; }
 
   /* the towns, dungeons, points of interest and ruins on the map, each with its hex, its name and a way to take it off */
   .places { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -474,7 +474,7 @@ $('terrainChips').innerHTML = Object.entries(HexMap.TERRAINS).map(([k, t]) => ch
 $('placeChips').innerHTML = Object.entries(HexMap.PLACES).map(([k, p]) => chip(k, p.label, `<polygon class="cell" points="${POINTS}"/>${marker(k)}`)).join('');
 const LINE_ART = {
   road: '<path class="road-edge" d="M-46 14C-20 20-14-16 8-8S26 8 46-12"/><path class="road" d="M-46 14C-20 20-14-16 8-8S26 8 46-12"/>',
-  river: '<path class="river-edge" d="M-46 0Q-26 36-22 36T22 36 46 0"/><path class="river" d="M-46 0Q-26 36-22 36T22 36 46 0"/>',
+  river: '<path class="river-edge" d="M-48 3.500L-29 36.400Q-25 43.300-17 43.300H17Q25 43.300 29 36.400L48 3.500"/><path class="river" d="M-48 3.500L-29 36.400Q-25 43.300-17 43.300H17Q25 43.300 29 36.400L48 3.500"/>',
 };
 const lineIcon = (k, dashed) => `<polygon class="cell" points="${POINTS}"${dashed ? ' stroke-dasharray="9 7"' : ''}/><g class="lines">${LINE_ART[k]}</g>`;
 $('pointerChips').innerHTML = chip('pointer', 'Pointer', '<path class="arrow" d="M-16-34v58l14-13 10 23 11-5-10-22h19z"/>');
