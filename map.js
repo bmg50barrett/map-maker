@@ -11,7 +11,7 @@
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 6; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle)
+  const LINK_VERSION = 7; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -58,6 +58,23 @@
       art: '', // (plain, as on Mystara's maps)
     },
   };
+  // Two terrains that share a hex, one laid on the other. A map keeps these like any other terrain of a hex; painting makes
+  // and undoes them (see lay and lift).
+  const STACKS = {
+    forestedHills: {
+      label: 'Forested Hills', of: ['hills', 'forest'], code: 'k', fill: ['#87b955', '#4f6c2f'], mark: ['#507332', '#88a665'],
+      art: '<path class="solid" d="M20 -22L21.6 3 22 28 18 28 18.4 3zM20 -14.6Q18.8 -15 17.1 -15.4Q18.5 -16.9 20 -18.8zM20 -18.8Q21.5 -16.9 23 -15.4Q21.3 -15 20 -14.6zM20 -10Q18 -9.6 15.2 -9.6Q17.6 -12 20 -14.2zM20 -14.2Q22.2 -12.1 24.4 -9.9Q21.8 -9.8 20 -10zM20 -5.4Q17.6 -4.5 14.2 -4.4Q17.1 -7.3 20 -9.6zM20 -9.6Q22.9 -7.3 25.9 -4.3Q22.5 -4.5 20 -5.4zM20 -0.8Q17.2 0.5 13.3 0.8Q16.7 -2.5 20 -5zM20 -5Q23.6 -2.5 27.2 1.1Q23 0.7 20 -0.8zM20 3.9Q16.3 6 11.2 6.8Q15.6 2.3 20 -0.3zM20 -0.3Q24.6 2.4 29.2 6.9Q23.8 6.1 20 3.9zM20 8.5Q16.2 10.7 10.9 11.5Q15.5 7 20 4.3zM20 4.3Q24.8 7 29.6 11.8Q24 10.9 20 8.5zM20 13.1Q15.6 15.9 9.6 17Q14.8 11.8 20 8.9zM20 8.9Q26.1 12 32.2 18.1Q25.1 16.6 20 13.1zM20 17.8Q14.4 21.8 6.6 23.4Q13.3 16.8 20 13.5zM20 13.5Q25.8 16.5 31.5 22.3Q24.8 21 20 17.8zM-33.6 5.5C-26.8 4.5 -21.2 -1.7 -16.2 -2.3C-10.7 -2.8 -6.9 3.9 3.6 3.4C-6.3 5.5 -10.7 -0.7 -14.4 -0.7C-16.9 -0.5 -17.5 2.4 -19.3 4.5L-21.2 4.2 -22.8 6.1 -24.9 5.2 -26.8 6.7 -28.6 5.7 -30.5 6.3zM-23.4 33.7C-15.9 32.7 -9.8 25.9 -4.4 25.2C1.8 24.6 5.8 32 17.4 31.4C6.5 33.7 1.8 26.9 -2.3 26.9C-5 27.2 -5.7 30.3 -7.8 32.6L-9.8 32.4 -11.5 34.4 -13.9 33.4 -15.9 35.1 -18 34 -20 34.7z"/>',
+    },
+    jungleHills: {
+      label: 'Hills with Jungle', of: ['hills', 'jungle'], code: 'l', fill: ['#87b955', '#5d7417'], mark: ['#577d34', '#8fac51'],
+      art: '<path class="solid" d="M13.9 18Q15.1 0.9 20.1 -13L22.1 -13Q17.8 2.5 18.4 18zM21 -13Q11.5 -11.8 3.7 -5.3Q11.5 -19.5 21 -13zM21 -13Q12.7 -16.2 5.9 -17.1Q12.7 -23.2 21 -13zM21 -13Q17 -17.9 13.7 -23.8Q17 -24.3 21 -13zM21 -13Q22.8 -24.6 24.3 -25.4Q22.8 -18.2 21 -13zM21 -13Q27.8 -24.5 33.3 -21.3Q27.8 -17.5 21 -13zM21 -13Q30.9 -20.5 39 -8.5Q30.9 -12.8 21 -13zM21 -13Q15 -7.2 10.2 -0.6Q15 -13.6 21 -13zM21 -13Q26.4 -13.4 30.7 -0.5Q26.4 -7 21 -13zM7.5 20Q9.4 17.1 11.2 18.1Q13.2 14.8 15.5 17.1Q17.9 14.3 19.8 17.7Q22.6 16.8 24.5 20zM-37 5.4C-30.4 4.5 -25 -1.5 -20.2 -2.2C-14.8 -2.6 -11.2 3.9 -1 3.4C-10.6 5.4 -14.8 -0.6 -18.4 -0.6C-20.8 -0.4 -21.4 2.4 -23.2 4.4L-25 4.2 -26.5 6 -28.6 5.2 -30.4 6.6 -32.2 5.6 -34 6.2zM-24.2 36C-16.1 34.9 -9.4 27.4 -3.5 26.6C3.2 26 7.6 34.1 20.2 33.4C8.4 36 3.2 28.6 -1.3 28.6C-4.2 28.9 -5 32.3 -7.2 34.8L-9.4 34.5 -11.2 36.7 -13.8 35.7 -16.1 37.4 -18.3 36.3 -20.5 37z"/>',
+    },
+    dunes: {
+      label: 'Sand Dunes', of: ['hills', 'desert'], code: 'e', fill: ['#e6c88c', '#6d5a37'], mark: ['#957d5d', '#aa956f'],
+      art: '<path class="solid" d="M-22.4 -5.5C-12.7 -6.8 -4.8 -15.6 2.2 -16.6C10.2 -17.3 15.4 -7.7 30.4 -8.5C16.3 -5.5 10.2 -14.3 4.9 -14.3C1.4 -13.9 0.5 -9.9 -2.2 -6.9L-4.8 -7.2 -7 -4.6 -10.1 -5.8 -12.7 -3.7 -15.4 -5.1 -18 -4.2zM-33.6 15.1C-22.4 13.6 -13.2 3.3 -5 2.2C4.1 1.4 10.3 12.5 27.6 11.6C11.3 15.1 4.1 4.9 -2 4.9C-6.1 5.3 -7.1 10 -10.1 13.4L-13.2 13 -15.8 16.1 -19.3 14.7 -22.4 17.1 -25.4 15.5 -28.5 16.5zM-18.4 34.1C-9.8 33 -2.8 25.1 3.4 24.3C10.5 23.7 15.1 32.2 28.4 31.5C15.9 34.1 10.5 26.3 5.8 26.3C2.7 26.6 1.9 30.2 -0.5 32.9L-2.8 32.6 -4.8 34.9 -7.5 33.8 -9.8 35.7 -12.2 34.4 -14.5 35.2z"/><path stroke-width="1.7" d="M-29.7 -21.7h.01M-45.1 -3h.01M-4.1 -18.6h.01M32.7 17.5h.01M-17.7 -22.7h.01M-20.3 -36.1h.01M33.3 -9.5h.01M39.4 -2.5h.01M-41 10.9h.01M26.7 -19.3h.01M28.5 -27.1h.01M-29.7 19.5h.01M-36.8 -6.7h.01M-27.8 -8.9h.01M-30.4 -29.1h.01M-24 -26.1h.01M23 37h.01M36.7 8.7h.01M-23.3 27.2h.01M11 -18.5h.01M-1.7 19.4h.01M-40.8 3.9h.01M19 -0.2h.01M-34.9 -0.3h.01M12.1 -0.5h.01M-4.3 -39.9h.01M20.6 -27h.01M11 21.5h.01M-27.5 33.6h.01M4.8 22.5h.01M-20.1 19.2h.01M45 2h.01M3.4 0.3h.01M10.1 -39.7h.01M-22.2 -2.3h.01M34.2 -22.5h.01M18.7 22.5h.01M21.4 -36.1h.01M-6.8 -1.9h.01M29.7 10.4h.01M-13.7 19h.01M-20 39.5h.01M30.4 -1.7h.01M4.5 38.4h.01M-3.7 39.2h.01M-14.2 0h.01M-20.3 33.3h.01M-28.8 -2.7h.01M1.9 -19.9h.01M24.8 21.1h.01M-24.6 -16.9h.01M-34 -15.9h.01M31.8 24.1h.01M20.7 -19.4h.01M-10.2 -22h.01M16 38.2h.01M37.7 -16h.01M41.6 -9.4h.01M-26.6 -35.6h.01M3.6 -40h.01M38.4 14.6h.01M-35.7 17h.01"/>',
+    },
+  };
+  const LOOKS = { ...TERRAINS, ...STACKS }; // all that a hex can look like
   // What can be placed on a hex, on top of its terrain. `label` also starts the names of new ones; `one` and `many` are
   // for the middle of a sentence. `code` is its part of a share link: never change or reuse one.
   const PLACES = {
@@ -72,7 +89,7 @@
     road: { label: 'Road', field: 'roads', one: 'stretch of road', many: 'stretches of road', code: 'r', fill: ['#f3e4bd', '#cdb07c'], mark: ['#7d5a34', '#1f1610'] },
     river: { label: 'River', field: 'rivers', one: 'stretch of river', many: 'stretches of river', code: 'i', fill: ['#62b6e6', '#4a95c2'], mark: ['#2f6f96', '#12324a'] },
   };
-  const BY_CODE = Object.fromEntries(Object.entries(TERRAINS).map(([key, t]) => [t.code, key]));
+  const BY_CODE = Object.fromEntries(Object.entries(LOOKS).map(([key, t]) => [t.code, key]));
 
   const at = (col, row) => `${col},${row}`;
   const label = (col, row) => String(col + 1).padStart(2, '0') + String(row + 1).padStart(2, '0');
@@ -91,7 +108,7 @@
 
   /** Set a hex's terrain, or clear it with null. A place on it stays. */
   function paint(map, col, row, terrain) {
-    if (!inside(map, col, row) || (terrain && !TERRAINS[terrain])) return map;
+    if (!inside(map, col, row) || (terrain && !LOOKS[terrain])) return map;
     const key = at(col, row);
     if ((map.terrain[key] || null) === (terrain || null)) return map;
     const next = { ...map.terrain };
@@ -99,9 +116,26 @@
     else delete next[key];
     return { ...map, terrain: next };
   }
+  /** The terrains on a hex: none, one, or the two of a stack. */
+  function terrainsAt(map, col, row) {
+    const t = map.terrain[at(col, row)];
+    return t ? (STACKS[t] || { of: [t] }).of : [];
+  }
+  /** Lay a terrain on a hex. It stacks with a terrain there that it can share the hex with, and takes the place of any other. */
+  function lay(map, col, row, terrain) {
+    const there = terrainsAt(map, col, row);
+    if (there.includes(terrain)) return map;
+    const stack = Object.keys(STACKS).find((s) => STACKS[s].of.includes(terrain) && STACKS[s].of.some((t) => there.includes(t)));
+    return paint(map, col, row, stack || terrain);
+  }
+  /** Take one of the two terrains of a stack off a hex, which leaves the other. A terrain on its own stays. */
+  function lift(map, col, row, terrain) {
+    const there = terrainsAt(map, col, row);
+    return there.length > 1 && there.includes(terrain) ? paint(map, col, row, there.find((t) => t !== terrain)) : map;
+  }
   /** Give every blank hex this terrain. */
   function fillBlank(map, terrain) {
-    if (!TERRAINS[terrain]) return map;
+    if (!LOOKS[terrain]) return map;
     const next = { ...map.terrain };
     for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) if (!next[at(c, r)]) next[at(c, r)] = terrain;
     return Object.keys(next).length === Object.keys(map.terrain).length ? map : { ...map, terrain: next };
@@ -456,7 +490,7 @@
     return { rivers: out.join(''), exits: exits.join(''), mouths };
   }
 
-  // ---- share links: #v=6&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&rx=&ix=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----
+  // ---- share links: #v=7&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&rx=&ix=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
   // end are left out. r and i read them the same way: a letter says which of a hex's own links (see links) have a road or river,
   // a to g for 1 to 7,
@@ -493,7 +527,7 @@
   function toLink(map) {
     const cells = hexes(map);
     const { all, exits } = links(map);
-    const h = pack(cells, (hex) => (map.terrain[hex] ? TERRAINS[map.terrain[hex]].code : '-'));
+    const h = pack(cells, (hex) => (map.terrain[hex] ? LOOKS[map.terrain[hex]].code : '-'));
     const parts = [`v=${LINK_VERSION}`, `s=${map.cols}x${map.rows}`];
     if (map.name) parts.push(`n=${encodeURIComponent(map.name)}`);
     if (h) parts.push(`h=${h}`);
@@ -547,7 +581,7 @@
   }
 
   const HexMap = {
-    LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, PLACES, LINES, at, label, isSize, inside, create, placeAt, marked, paint, fillBlank,
+    LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, STACKS, LOOKS, PLACES, LINES, at, label, isSize, inside, create, placeAt, marked, paint, terrainsAt, lay, lift, fillBlank,
     addPlace, renamePlace, removePlace, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
     linksOf, isExit, addLines, removeLines, spotAt, spotNear, route, stepFrom, lineNear, roadPaths, riverPaths,
   };

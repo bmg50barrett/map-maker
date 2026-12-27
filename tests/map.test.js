@@ -60,7 +60,7 @@ test('hexAt finds the nearest center, and nothing outside', () => {
 test('hexes are numbered from 0101', () => assert.deepStrictEqual([M.label(0, 0), M.label(2, 9)], ['0101', '0310']));
 
 test('a link holds the whole map', () => {
-  const keys = Object.keys(M.TERRAINS);
+  const keys = Object.keys(M.LOOKS);
   for (const [cols, rows] of [[10, 10], [1, 1], [3, 17], [60, 60]]) {
     let m = M.create(cols, rows);
     m.name = 'Vale & "Mere", 50% done';
@@ -71,7 +71,7 @@ test('a link holds the whole map', () => {
     }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=6&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=7&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -88,6 +88,29 @@ test('links made with version 3 keep opening', () => {
   assert.deepStrictEqual(m.places, [{ kind: 'dungeon', col: 3, row: 2, name: 'Pit' }, { kind: 'poi', col: 0, row: 1, name: 'Old Stones' }]);
   assert.strictEqual(M.addPlace(m, 'poi', 2, 2).places[2].name, 'POI 1');
   assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
+});
+test('hills stack with forest, jungle and desert, and come apart again', () => {
+  const on = (m) => m.terrain['1,1'];
+  const lay = (...list) => list.reduce((m, t) => M.lay(m, 1, 1, t), M.create(3, 3));
+  for (const [cover, both] of [['forest', 'forestedHills'], ['jungle', 'jungleHills'], ['desert', 'dunes']]) {
+    for (const m of [lay('hills', cover), lay(cover, 'hills')]) {
+      assert.strictEqual(on(m), both);
+      assert.strictEqual(on(M.lift(m, 1, 1, cover)), 'hills');
+      assert.strictEqual(on(M.lift(m, 1, 1, 'hills')), cover);
+      assert.strictEqual(M.lift(m, 1, 1, 'water'), m);
+      assert.strictEqual(M.lay(m, 1, 1, 'hills'), m);
+      assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
+      assert.strictEqual(on(M.lay(m, 1, 1, 'water')), 'water');
+    }
+  }
+  assert.strictEqual(on(lay('hills', 'forest', 'jungle')), 'jungleHills', 'one cover takes the place of another');
+  assert.strictEqual(on(lay('forest', 'desert')), 'desert', 'no such pair');
+  assert.strictEqual(on(lay('mountains', 'hills')), 'hills');
+  const one = lay('hills');
+  assert.strictEqual(M.lift(one, 1, 1, 'hills'), one, 'on its own it stays');
+});
+test('links made with version 7 keep opening', () => {
+  assert.deepStrictEqual(M.parseLink('#v=7&s=3x1&h=kle').terrain, { '0,0': 'forestedHills', '1,0': 'jungleHills', '2,0': 'dunes' });
 });
 test('links made with version 6 keep opening', () => {
   assert.deepStrictEqual(M.parseLink('#v=6&s=3x3&h=gj2-f').terrain, { '0,0': 'grassland', '1,0': 'jungle', '2,0': 'jungle', '1,1': 'forest' });
@@ -208,7 +231,7 @@ test('bad links are refused, not half read', () => {
   assert.strictEqual(M.marked(M.parseLink('#v=1&s=2x2&h=g999999999&t=9:9:Out')), 4);
 });
 test('every terrain has its own letter, both themes and a drawing (water is plain)', () => {
-  const all = Object.values(M.TERRAINS);
+  const all = Object.values(M.LOOKS);
   assert.strictEqual(new Set(all.map((t) => t.code)).size, all.length);
   for (const t of all) assert.ok(/^[a-z]$/.test(t.code) && t.fill.length === 2 && t.mark.length === 2 && (t.art || t.code === 'w'), t.label);
 });
