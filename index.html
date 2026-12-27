@@ -183,6 +183,8 @@
   .lines .open { stroke-linecap: butt; } /* off the map: cut off, not ended */
   .road-edge { stroke: var(--road-mark); stroke-width: 7.5; }
   .road { stroke: var(--road); stroke-width: 4.2; }
+  .trail-edge { stroke: var(--trail-mark); stroke-width: 6.6; }
+  .trail { stroke: var(--trail); stroke-width: 4.4; }
   .lines .bridge-edge { stroke: var(--road-mark); stroke-width: 13; stroke-linecap: butt; }
   .lines .bridge { stroke: var(--road); stroke-width: 8.5; stroke-linecap: butt; }
   .lines .ahead { stroke: var(--wine); stroke-width: 3.5; stroke-dasharray: 2 8; }
@@ -377,8 +379,8 @@
     <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Hills</b> stack with forest, jungle or desert: mark a hex with one, then the other. Click it again with either one to take that one off. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
     <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b>, <b>POI</b> (point of interest) and <b>Ruins</b> put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
     <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon, POI or ruins, start typing its name right on the map. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
-    <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Go on past the edge of the map and the road or river leaves it there. Dragging back over what you just drew takes it away.</p>
-    <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and the rivers along its sides. <b>Roads</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
+    <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>Trail:</b> the same, as a dotted line; trails and roads join too, and each takes the place of the other. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Go on past the edge of the map and the road or river leaves it there. Dragging back over what you just drew takes it away.</p>
+    <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and trails, and the rivers along its sides. <b>Roads</b>, <b>Trails</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
   </aside>
 
   <main class="stage">
@@ -474,13 +476,14 @@ $('terrainChips').innerHTML = Object.entries(HexMap.TERRAINS).map(([k, t]) => ch
 $('placeChips').innerHTML = Object.entries(HexMap.PLACES).map(([k, p]) => chip(k, p.label, `<polygon class="cell" points="${POINTS}"/>${marker(k)}`)).join('');
 const LINE_ART = {
   road: '<path class="road-edge" d="M-46 14C-20 20-14-16 8-8S26 8 46-12"/><path class="road" d="M-46 14C-20 20-14-16 8-8S26 8 46-12"/>',
+  trail: ['trail-edge', 'trail'].map(c => `<path class="${c}" d="M-43 14h.01M-31 11h.01M-21 3h.01M-10-5h.01M3-8h.01M15-4h.01M27 1h.01M38-4h.01M46-13h.01"/>`).join(''),
   river: '<path class="river-edge" d="M-48 3.500L-29 36.400Q-25 43.300-17 43.300H17Q25 43.300 29 36.400L48 3.500"/><path class="river" d="M-48 3.500L-29 36.400Q-25 43.300-17 43.300H17Q25 43.300 29 36.400L48 3.500"/>',
 };
 const lineIcon = (k, dashed) => `<polygon class="cell" points="${POINTS}"${dashed ? ' stroke-dasharray="9 7"' : ''}/><g class="lines">${LINE_ART[k]}</g>`;
 $('pointerChips').innerHTML = chip('pointer', 'Pointer', '<path class="arrow" d="M-16-34v58l14-13 10 23 11-5-10-22h19z"/>');
 $('featureChips').innerHTML = Object.entries(HexMap.LINES).map(([k, l]) => chip(k, l.label, lineIcon(k))).join('');
 $('eraseChips').innerHTML = chip('erase', 'Whole hex', `<polygon class="cell" points="${POINTS}" stroke-dasharray="9 7"/>`)
-  + chip('erase-road', 'Roads', lineIcon('road', true)) + chip('erase-river', 'Rivers', lineIcon('river', true));
+  + chip('erase-road', 'Roads', lineIcon('road', true)) + chip('erase-trail', 'Trails', lineIcon('trail', true)) + chip('erase-river', 'Rivers', lineIcon('river', true));
 document.querySelector('input[name="brush"][value="pointer"]').checked = true;
 const brush = () => document.querySelector('input[name="brush"]:checked').value;
 const lineOf = b => (HexMap.LINES[b] ? b : null); // the kind of line a brush draws, or null
@@ -688,7 +691,7 @@ function drawLines() {
   const path = (name, d) => (d ? `<path class="${name}" d="${d}"/>` : '');
   const mouths = river.mouths.map(m => `<g transform="translate(${m.x.toFixed(1)} ${m.y.toFixed(1)}) rotate(${(m.angle * 180 / Math.PI).toFixed(1)})">${MOUTH}</g>`).join('');
   $('lineLayer').innerHTML = path('river-edge', river.rivers) + path('river-edge open', river.exits) + path('river', river.rivers) + path('river open', river.exits) + (mouths && MOUTH_FADES + mouths)
-    + path('bridge-edge', road.bridges) + path('road-edge', road.roads) + path('road-edge open', road.exits)
+    + path('bridge-edge', road.bridges) + path('trail-edge', road.trails) + path('trail', road.trails) + path('road-edge', road.roads) + path('road-edge open', road.exits)
     + path('road', road.roads) + path('road open', road.exits) + path('bridge', road.bridges);
 }
 /** While a road or river is being drawn: the spot under the pointer, the spot it goes on from, and the way between them. */
@@ -790,7 +793,7 @@ function render() {
 function describe({ col, row }) {
   const t = map.terrain[HexMap.at(col, row)], place = HexMap.placeAt(map, col, row);
   const has = kind => HexMap.linksOf(map, col, row, kind).some(key => map[HexMap.LINES[kind].field][key]);
-  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.LOOKS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('river') ? ', river' : ''}`;
+  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.LOOKS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('trail') ? ', trail' : ''}${has('river') ? ', river' : ''}`;
 }
 function moveCursor(h) {
   cursor = h;
@@ -812,7 +815,7 @@ function mark({ col, row }) {
   drawHex(col, row);
   if (map.places !== before.places) drawPlaces();
   const wet = m => m.terrain[HexMap.at(col, row)] === 'water';
-  if (map.roads !== before.roads || map.rivers !== before.rivers || wet(map) !== wet(before)) drawLines(); // (rivers flow into water)
+  if (Object.values(HexMap.LINES).some(({ field }) => map[field] !== before[field]) || wet(map) !== wet(before)) drawLines(); // (rivers flow into water)
 }
 // Roads and rivers go from spot to spot: hex centers for a road, hex corners for a river, and the exits just off the map for both (see spotAt in map.js).
 let aim = null; // the spot under the pointer
@@ -833,17 +836,17 @@ function clickSpot(kind, spot) {
 /** A drag passing this point: draw on to the spot it has reached. Going back over the last stretch takes it away again. */
 function dragLine(p) {
   const { kind, trail } = stroke, on = near(kind, p);
-  if (!on || on.far > (kind === 'road' ? 0.7 : 0.42)) return; // (only close by a spot, so cutting across a hex adds no stray ends)
+  if (!on || on.far > (kind === 'river' ? 0.42 : 0.7)) return; // (only close by a spot, so cutting across a hex adds no stray ends)
   const last = trail[trail.length - 1];
   if (!last) { trail.push({ spot: on.spot }); return; }
   if (on.spot === last.spot) return;
   const before = map;
   if (trail.length > 1 && on.spot === trail[trail.length - 2].spot) {
-    map = HexMap.removeLines(map, kind, last.added); trail.pop();
+    map = last.before; trail.pop(); // (with what it took the place of)
   } else {
     for (const l of HexMap.route(map, kind, last.spot, on.spot)) {
       const next = HexMap.addLines(map, kind, [l.key]);
-      trail.push({ spot: l.to, added: next === map ? [] : [l.key] });
+      trail.push({ spot: l.to, before: map });
       map = next;
     }
   }
@@ -853,7 +856,7 @@ function dragLine(p) {
 /** The spot the keyboard is on: the hex for a road; for a river a corner, starting with the one nearest that hex's center. */
 function corner() {
   if (aim && (brush() === 'river' || HexMap.isExit(aim))) return aim;
-  if (brush() === 'road') return HexMap.at(cursor.col, cursor.row);
+  if (brush() !== 'river') return HexMap.at(cursor.col, cursor.row);
   const c = HexMap.center(cursor.col, cursor.row, R);
   for (const x of [R, -R, R / 2, -R / 2]) for (const y of [0, R * 0.866, -R * 0.866]) { const on = near('river', { x: c.x + x, y: c.y + y }); if (on && on.far < 0.1) return on.spot; }
   return null;
@@ -982,8 +985,8 @@ function wireMap() {
         return;
       }
       const h = { col: cursor.col + go[0], row: cursor.row + go[1] };
-      if (HexMap.inside(map, h.col, h.row)) { moveCursor(h); $(`h${h.col}-${h.row}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (brush() === 'road') { aim = HexMap.at(h.col, h.row); drawAim(); } }
-      else if (brush() === 'road') { // off the map's edge
+      if (HexMap.inside(map, h.col, h.row)) { moveCursor(h); $(`h${h.col}-${h.row}`).scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (lineOf(brush())) { aim = HexMap.at(h.col, h.row); drawAim(); } }
+      else if (lineOf(brush())) { // off the map's edge
         const spot = HexMap.stepFrom(map, 'road', HexMap.at(cursor.col, cursor.row), go[0], go[1]);
         if (HexMap.isExit(spot)) { aim = spot; drawAim(); }
       }

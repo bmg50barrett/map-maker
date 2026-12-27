@@ -71,7 +71,7 @@ test('a link holds the whole map', () => {
     }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=7&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=8&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -108,6 +108,31 @@ test('hills stack with forest, jungle and desert, and come apart again', () => {
   assert.strictEqual(on(lay('mountains', 'hills')), 'hills');
   const one = lay('hills');
   assert.strictEqual(M.lift(one, 1, 1, 'hills'), one, 'on its own it stays');
+});
+test('trails work as roads do, and join them', () => {
+  const m = M.create(5, 5);
+  const way = M.route(m, 'trail', '0,1', '4,2').map((l) => l.key);
+  assert.deepStrictEqual(way, M.route(m, 'road', '0,1', '4,2').map((l) => l.key));
+  const trail = M.addLines(m, 'trail', [...way, '4,2,d']);
+  assert.deepStrictEqual(M.parseLink(M.toLink(trail)), trail);
+  assert.strictEqual(M.marked(trail), 5);
+  const { trails, roads, exits } = M.roadPaths(trail, 50);
+  assert.ok(!roads && !exits && !/NaN|undefined/.test(trails));
+  const at = [...trails.matchAll(/M(\S+) (\S+)h/g)].map(([, x, y]) => ({ x: +x, y: +y }));
+  for (const p of at) { // evenly spaced, across hexes too
+    const near = Math.min(...at.filter((q) => q !== p).map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+    assert.ok(near > 8 && near < 13, `${near} apart`);
+  }
+  // a road takes a trail's place, and the other way round
+  const both = M.addLines(trail, 'road', way.slice(0, 2));
+  assert.deepStrictEqual([Object.keys(both.roads).length, Object.keys(both.trails).length], [2, 3]);
+  assert.strictEqual(Object.keys(M.addLines(both, 'trail', way).roads).length, 0);
+  assert.ok(M.roadPaths(both, 50).roads && M.roadPaths(both, 50).trails);
+  assert.strictEqual(M.marked(M.erase(M.addLines(m, 'trail', ['2,2,s']), 2, 2)), 0);
+});
+test('links made with version 8 keep opening', () => {
+  const m = M.parseLink('#v=8&s=3x3&r=a&a=-b&ax=x');
+  assert.deepStrictEqual([Object.keys(m.roads), Object.keys(m.trails).length], [['0,0,s'], 2]);
 });
 test('links made with version 7 keep opening', () => {
   assert.deepStrictEqual(M.parseLink('#v=7&s=3x1&h=kle').terrain, { '0,0': 'forestedHills', '1,0': 'jungleHills', '2,0': 'dunes' });
@@ -179,7 +204,7 @@ test('drawings are smooth paths with no broken numbers', () => {
   for (const d of [roads, exits, M.riverPaths(m, 50).rivers, M.riverPaths(m, 50).exits]) for (const [, x, y] of d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) {
     assert.ok(+x > -40 && +y > -40 && +x < size.width + 40 && +y < size.height + 40, `${x} ${y} is far off the map`);
   }
-  assert.deepStrictEqual(M.roadPaths(M.create(), 50), { roads: '', exits: '', bridges: '' });
+  assert.deepStrictEqual(M.roadPaths(M.create(), 50), { roads: '', exits: '', trails: '', bridges: '' });
 });
 test('a river that ends at water flows into it', () => {
   const river = M.addLines(M.create(5, 5), 'river', ['2,2,s']); // (its ends touch 2,2 and 2,3, and 1,2 to the left and 3,2 to the right)
@@ -198,11 +223,11 @@ test('roads and rivers can leave the map, and only there', () => {
     const m = M.create(cols, rows);
     const { width, height } = M.extent(cols, rows, 50);
     const spots = new Set();
-    for (const kind of ['road', 'river']) for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) for (const key of M.linksOf(m, c, r, kind)) {
+    for (const kind of ['road', 'trail', 'river']) for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) for (const key of M.linksOf(m, c, r, kind)) {
       const one = M.addLines(m, kind, [key]);
-      const { exits } = kind === 'road' ? M.roadPaths(one, 50) : M.riverPaths(one, 50);
+      const exits = kind === 'trail' ? !M.addLines(one, 'road', [key]).trails[key] && M.roadPaths(M.addLines(m, 'road', [key]), 50).exits : (kind === 'road' ? M.roadPaths(one, 50) : M.riverPaths(one, 50)).exits;
       if (!exits) continue;
-      const spot = kind === 'road' ? [`${key},a`, `${key},b`].find((s) => M.route(m, kind, M.at(c, r), s).length === 1) : key;
+      const spot = kind !== 'river' ? [`${key},a`, `${key},b`].find((s) => M.route(m, kind, M.at(c, r), s).length === 1) : key;
       const p = M.spotAt(kind, spot, 50);
       spots.add(`${Math.round(p.x)},${Math.round(p.y)}`);
       assert.strictEqual(M.hexAt(m, p.x, p.y, 50), null, 'ends off the map');

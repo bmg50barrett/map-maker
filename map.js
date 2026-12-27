@@ -6,12 +6,12 @@
  * column and row, counted from 1: 0304 is column 3, row 4. In the code both count from 0.
  *
  * A map is plain data: { name, cols, rows, terrain: { '2,3': 'forest' }, places: [{ kind: 'town', col, row, name }],
- * roads: { '2,3,s': true }, rivers: { '2,3,s': true } }. Roads and rivers are sets of links between two hexes that touch: a
- * road crosses the border the two share, from center to center, and a river runs along it.
+ * roads: { '2,3,s': true }, trails: {}, rivers: { '2,3,s': true } }. Roads, trails and rivers are sets of links between two hexes that touch: a
+ * road or trail crosses the border the two share, from center to center, and a river runs along it.
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 7; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains)
+  const LINK_VERSION = 8; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains; 8: trails)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -87,8 +87,10 @@
   // `mark` are its color and the color of its edges, in Parchment and in Lamplight.
   const LINES = {
     road: { label: 'Road', field: 'roads', one: 'stretch of road', many: 'stretches of road', code: 'r', fill: ['#f3e4bd', '#cdb07c'], mark: ['#7d5a34', '#1f1610'] },
+    trail: { label: 'Trail', field: 'trails', one: 'stretch of trail', many: 'stretches of trail', code: 'a', fill: ['#6e4a26', '#e2c892'], mark: ['#f3e4bd', '#1f1610'] },
     river: { label: 'River', field: 'rivers', one: 'stretch of river', many: 'stretches of river', code: 'i', fill: ['#62b6e6', '#4a95c2'], mark: ['#2f6f96', '#12324a'] },
   };
+  const crosses = (kind) => kind !== 'river'; // a road or a trail: from hex center to hex center, where a river follows the borders
   const BY_CODE = Object.fromEntries(Object.entries(LOOKS).map(([key, t]) => [t.code, key]));
 
   const at = (col, row) => `${col},${row}`;
@@ -101,10 +103,10 @@
 
   function create(cols = DEFAULT_SIZE, rows = DEFAULT_SIZE) {
     if (!isSize(cols) || !isSize(rows)) throw new RangeError(`a map is 1 to ${MAX_SIZE} hexes each way`);
-    return { name: '', cols, rows, terrain: {}, places: [], roads: {}, rivers: {} };
+    return { name: '', cols, rows, terrain: {}, places: [], roads: {}, trails: {}, rivers: {} };
   }
   const placeAt = (map, col, row) => map.places.find((t) => t.col === col && t.row === row) || null;
-  const marked = (map) => Object.keys(map.terrain).length + map.places.length + Object.keys(map.roads).length + Object.keys(map.rivers).length;
+  const marked = (map) => Object.keys(map.terrain).length + map.places.length + Object.values(LINES).reduce((n, { field }) => n + Object.keys(map[field]).length, 0);
 
   /** Set a hex's terrain, or clear it with null. A place on it stays. */
   function paint(map, col, row, terrain) {
@@ -159,9 +161,9 @@
     const place = placeAt(map, col, row);
     return place ? { ...map, places: map.places.filter((p) => p !== place) } : map;
   }
-  /** Clear a hex of everything: its terrain, its place, the roads into it and the rivers along its sides. */
+  /** Clear a hex of everything: its terrain, its place, the roads and trails into it and the rivers along its sides. */
   function erase(map, col, row) {
-    return ['road', 'river'].reduce((m, kind) => removeLines(m, kind, linksOf(m, col, row, kind)), removePlace(paint(map, col, row, null), col, row));
+    return Object.keys(LINES).reduce((m, kind) => removeLines(m, kind, linksOf(m, col, row, kind)), removePlace(paint(map, col, row, null), col, row));
   }
 
   // A link is a pair of hexes that touch: a road runs from one center to the other, a river along the border they share. The
@@ -208,6 +210,7 @@
     }
     const open = borders.flatMap(({ key, u, v }) => [[u, `${key},u`], [v, `${key},v`]]).filter(([corner]) => nodes.river[corner].length === 1);
     for (const [corner, key] of open) join('river', corner, key, key, true);
+    for (const each of [all, nodes, exits]) each.trail = each.road; // (trails go wherever roads can)
     lastLinks = { cols, rows, all, nodes, exits };
     return lastLinks;
   }
@@ -216,15 +219,17 @@
   function linksOf(map, col, row, kind = 'road') {
     const { all, nodes } = links(map);
     const keys = (nodes.road[at(col, row)] || []).map((l) => l.key);
-    if (kind === 'road') return keys;
+    if (crosses(kind)) return keys;
     return keys.filter((k) => all.river[k]).flatMap((k) => [k, `${k},u`, `${k},v`]).filter((k) => all.river[k]);
   }
-  /** Add roads or rivers along these links. */
+  /** Add roads, trails or rivers along these links. A road takes the place of a trail on the same link, and a trail that of a road. */
   function addLines(map, kind, keys) {
     const { field } = LINES[kind];
     const all = links(map).all[kind];
     const fresh = keys.filter((k) => all[k] && !map[field][k]);
-    return fresh.length ? { ...map, [field]: { ...map[field], ...Object.fromEntries(fresh.map((k) => [k, true])) } } : map;
+    if (!fresh.length) return map;
+    const rival = { road: 'trail', trail: 'road' }[kind];
+    return { ...(rival ? removeLines(map, rival, fresh) : map), [field]: { ...map[field], ...Object.fromEntries(fresh.map((k) => [k, true])) } };
   }
   function removeLines(map, kind, keys) {
     const { field } = LINES[kind];
@@ -280,7 +285,7 @@
   }
 
   // ---- drawing roads and rivers -----------------------------------------------------------------------------------
-  // A road goes from spot to spot, a spot being a hex ('2,3'); a river's spots are the corners of the hexes.
+  // A road or trail goes from spot to spot, a spot being a hex ('2,3'); a river's spots are the corners of the hexes.
   // Exits have spots of their own, off the map (see links).
 
   const two = (key) => key.split(',').slice(0, 2).map(Number);
@@ -290,11 +295,11 @@
     if (isExit(spot)) {
       const [, , side, end] = spot.split(',');
       const p = pair(x, y, side);
-      const from = kind === 'road' ? center(...(end === 'a' ? p.b : p.a), R) : spotAt(kind, p[end], R);
-      const to = kind === 'road' ? center(...p[end], R) : add(from, add(from, spotAt(kind, p[end === 'u' ? 'v' : 'u'], R), -1));
-      return add(from, unit(add(to, from, -1)), (kind === 'road' ? H / 2 + PAST : PAST) * R);
+      const from = crosses(kind) ? center(...(end === 'a' ? p.b : p.a), R) : spotAt(kind, p[end], R);
+      const to = crosses(kind) ? center(...p[end], R) : add(from, add(from, spotAt(kind, p[end === 'u' ? 'v' : 'u'], R), -1));
+      return add(from, unit(add(to, from, -1)), (crosses(kind) ? H / 2 + PAST : PAST) * R);
     }
-    return kind === 'road' ? center(x, y, R) : { x: (x * R) / 2, y: (y * R * H) / 2 };
+    return crosses(kind) ? center(x, y, R) : { x: (x * R) / 2, y: (y * R * H) / 2 };
   }
   /** The spot nearest a point, with its distance in radii, or null when there is none near. */
   function spotNear(map, kind, x, y, R) {
@@ -302,7 +307,7 @@
     const { nodes, exits } = links(map);
     let best = null;
     const see = (spot) => { const d = far(spot); if (!best || d < best.far) best = { spot, far: d }; };
-    if (kind === 'road') {
+    if (crosses(kind)) {
       const h = hexAt(map, x, y, R);
       if (h) see(at(h.col, h.row));
       if (h && best.far < 0.7) return best; // (well inside a hex, it is the hex that is meant)
@@ -358,7 +363,7 @@
       const [a, b] = ends.map((s) => spotAt(kind, s, R));
       const t = Math.max(0.2, Math.min(out ? 1 : 0.8, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)));
       const far = Math.hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y) / R;
-      if (far < (kind === 'road' ? 0.38 : 0.3) && (!best || far < best.far)) best = { key, far };
+      if (far < (crosses(kind) ? 0.38 : 0.3) && (!best || far < best.far)) best = { key, far };
     }
     return best && best.key;
   }
@@ -379,23 +384,23 @@
 
   /** The arms at every spot: from the middle of each link into the spot. `m` is where the line crosses the middle, `into` its
       direction there, and `k` the reach of its curves (less for an exit, which is shorter). Both sides of a link share them, so the line runs smoothly from spot to spot. */
-  function armsOf(map, kind, R, shift, turn) {
+  function armsOf(map, kinds, R, shift, turn) {
     const arms = {};
     const mids = {};
-    const all = links(map).all[kind];
-    for (const key of Object.keys(map[LINES[kind].field]).sort()) {
+    const all = links(map).all[kinds[0]];
+    for (const [key, kind] of kinds.flatMap((k) => Object.keys(map[LINES[k].field]).map((key) => [key, k])).sort(([a], [b]) => (a < b ? -1 : 1))) {
       if (!all[key]) continue;
       const { ends } = all[key];
       const [a, b] = ends.map((s) => spotAt(kind, s, R));
       const dir = unit(add(b, a, -1));
-      const k = Math.hypot(b.x - a.x, b.y - a.y) / (R * (kind === 'road' ? H : 1));
+      const k = Math.hypot(b.x - a.x, b.y - a.y) / (R * (crosses(kind) ? H : 1));
       const m = add({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, { x: -dir.y, y: dir.x }, shift * R * bend(key, 1));
       const w = turn * bend(key, 2);
       const along = { x: dir.x * Math.cos(w) - dir.y * Math.sin(w), y: dir.x * Math.sin(w) + dir.y * Math.cos(w) };
       const back = { x: -along.x, y: -along.y };
       mids[key] = { m, along };
-      (arms[ends[0]] ||= []).push({ m, k, into: back, straight: { x: -dir.x, y: -dir.y } });
-      (arms[ends[1]] ||= []).push({ m, k, into: along, straight: dir });
+      (arms[ends[0]] ||= []).push({ kind, m, k, into: back, straight: { x: -dir.x, y: -dir.y } });
+      (arms[ends[1]] ||= []).push({ kind, m, k, into: along, straight: dir });
     }
     return { arms, mids };
   }
@@ -403,48 +408,83 @@
   /** The last bit of a road or river that leaves the map. */
   const leave = ([{ m, into, straight }], v, R) => curve(m, add(m, into, 0.12 * R), add(v, straight, -0.12 * R), v);
 
+  /** Dots along a curve, evenly spaced, as a path of points to be drawn with round caps. Where the next curve goes on from
+      this one, so do the dots. */
+  function dots(a, b, c, d, R) {
+    const on = (t) => {
+      const [p, q, r, s] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+      return { x: a.x * p + b.x * q + c.x * r + d.x * s, y: a.y * p + b.y * q + c.y * r + d.y * s };
+    };
+    const steps = Array.from({ length: 25 }, (_, i) => on(i / 24));
+    const far = [0];
+    for (let i = 1; i < steps.length; i++) far.push(far[i - 1] + Math.hypot(steps[i].x - steps[i - 1].x, steps[i].y - steps[i - 1].y));
+    const n = Math.max(1, Math.round(far[24] / (0.21 * R)));
+    let path = '';
+    for (let i = 0, k = 1; i < n; i++) {
+      const want = (far[24] * (i + 0.5)) / n;
+      while (far[k] < want) k++;
+      const t = (want - far[k - 1]) / (far[k] - far[k - 1]);
+      path += `M${pt(add(steps[k - 1], add(steps[k], steps[k - 1], -1), t))}h.01`;
+    }
+    return path;
+  }
   /**
-   * The roads, as one SVG path, the ends that leave the map as another (to be drawn with open ends), and a third with a short straight deck wherever a road crosses a river. At each hex the
-   * two arms that are most in line make one smooth curve, and every other arm bends into it, as a side road does. Where there
-   * is a place, the curve goes right through the center of the hex; elsewhere it may cut the corner a little.
+   * The roads and trails, as SVG paths: the `roads`; the `exits`, the ends of roads that leave the map (to be drawn with open
+   * ends); the `trails`, as dots; and the `bridges`, a short straight deck wherever one crosses a river. At each hex the two
+   * arms that are most in line make one smooth curve, roads before trails, and every other arm bends into it, as a side road
+   * does. Where there is a place, the curve goes right through the center of the hex; elsewhere it may cut the corner a little.
    */
   function roadPaths(map, R) {
-    const { arms, mids } = armsOf(map, 'road', R, 0.13, 0.2);
-    const out = [];
-    const exits = [];
+    const { arms, mids } = armsOf(map, ['road', 'trail'], R, 0.13, 0.2);
+    const out = { road: [], trail: [], exits: [] };
+    const draw = (kind, ...points) => out[kind].push(kind === 'trail' ? dots(...points, R) : curve(...points));
     for (const [spot, list] of Object.entries(arms)) {
       const v = spotAt('road', spot, R);
-      if (isExit(spot)) { exits.push(leave(list, v, R)); continue; }
-      if (list.length === 1) {
-        const [{ m, into, k }] = list;
-        out.push(curve(m, add(m, into, 0.4 * k * R), add(v, into, -0.25 * R), v));
+      if (isExit(spot)) {
+        const [{ kind, m, into, straight }] = list;
+        if (kind === 'trail') draw(kind, m, add(m, into, 0.12 * R), add(v, straight, -0.12 * R), v);
+        else out.exits.push(leave(list, v, R));
         continue;
       }
+      if (list.length === 1) {
+        const [{ kind, m, into, k }] = list;
+        draw(kind, m, add(m, into, 0.4 * k * R), add(v, into, -0.25 * R), v);
+        continue;
+      }
+      const roads = list.filter((c) => c.kind === 'road');
+      const first = roads.length > 1 ? roads : list;
       let main = null;
-      for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-        const d = dot(list[i].straight, list[j].straight);
-        if (!main || d < main.d - 1e-6) main = { d, a: list[i], b: list[j] };
+      for (let i = 0; i < first.length; i++) for (let j = i + 1; j < first.length; j++) {
+        const d = dot(first[i].straight, first[j].straight);
+        if (!main || d < main.d - 1e-6) main = { d, a: first[i], b: first[j] };
       }
       const { a, b } = main;
       const flow = unit(add(a.into, b.into, -1)); // the way the main road runs through the middle, from a to b
       let mid = v;
       if (placeAt(map, ...two(spot))) {
-        out.push(curve(a.m, add(a.m, a.into, 0.4 * a.k * R), add(v, flow, -0.28 * R), v), curve(v, add(v, flow, 0.28 * R), add(b.m, b.into, 0.4 * b.k * R), b.m));
+        draw(a.kind, a.m, add(a.m, a.into, 0.4 * a.k * R), add(v, flow, -0.28 * R), v);
+        draw(b.kind, v, add(v, flow, 0.28 * R), add(b.m, b.into, 0.4 * b.k * R), b.m);
       } else {
         const c1 = add(a.m, a.into, 0.58 * a.k * R);
         const c2 = add(b.m, b.into, 0.58 * b.k * R);
-        out.push(curve(a.m, c1, c2, b.m));
-        mid = { x: (a.m.x + 3 * c1.x + 3 * c2.x + b.m.x) / 8, y: (a.m.y + 3 * c1.y + 3 * c2.y + b.m.y) / 8 };
+        const half = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+        const [p, q, r] = [half(a.m, c1), half(c1, c2), half(c2, b.m)];
+        mid = half(half(p, q), half(q, r));
+        if (a.kind === b.kind) draw(a.kind, a.m, c1, c2, b.m);
+        else { // (a road that goes on as a trail: the same curve in two halves)
+          draw(a.kind, a.m, p, half(p, q), mid);
+          draw(b.kind, mid, half(q, r), r, b.m);
+        }
       }
       for (const c of list) {
         if (c === a || c === b) continue;
         const lean = dot(c.into, flow) >= 0 ? 1 : -1;
         const join = unit(add({ x: c.into.x * 0.55, y: c.into.y * 0.55 }, flow, lean * 0.85));
-        out.push(curve(c.m, add(c.m, c.into, 0.36 * c.k * R), add(mid, join, -0.36 * R), mid));
+        draw(c.kind, c.m, add(c.m, c.into, 0.36 * c.k * R), add(mid, join, -0.36 * R), mid);
       }
     }
     const bridges = Object.keys(mids).filter((k) => map.rivers[k]).map((k) => `M${pt(add(mids[k].m, mids[k].along, -0.17 * R))}L${pt(add(mids[k].m, mids[k].along, 0.17 * R))}`);
-    return { roads: out.join(''), exits: exits.join(''), bridges: bridges.join('') };
+    return { roads: out.road.join(''), exits: out.exits.join(''), trails: out.trail.join(''), bridges: bridges.join('') };
   }
   /**
    * Where a river that ends at a corner flows out into water: the point and the direction (in radians), or null when no hex
@@ -468,7 +508,7 @@
    * they cover them.
    */
   function riverPaths(map, R) {
-    const { arms } = armsOf(map, 'river', R, 0.03, 0.12);
+    const { arms } = armsOf(map, ['river'], R, 0.03, 0.12);
     const out = [];
     const exits = [];
     const mouths = [];
@@ -490,11 +530,11 @@
     return { rivers: out.join(''), exits: exits.join(''), mouths };
   }
 
-  // ---- share links: #v=7&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&rx=&ix=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----
+  // ---- share links: #v=8&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&a=<trails>&rx=&ix=&ax=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
-  // end are left out. r and i read them the same way: a letter says which of a hex's own links (see links) have a road or river,
+  // end are left out. r, i and a read them the same way: a letter says which of a hex's own links (see links) have a road, river or trail,
   // a to g for 1 to 7,
-  // adding 1 for s, 2 for d and 4 for u. rx and ix go through the exits in the order links() lists them, with x for each in use. t, d, p and u are col:row:name, joined by commas. Old links must keep opening: a change
+  // adding 1 for s, 2 for d and 4 for u. rx, ix and ax go through the exits in the order links() lists them, with x for each in use. t, d, p and u are col:row:name, joined by commas. Old links must keep opening: a change
   // to this format takes a new LINK_VERSION, and parseLink keeps reading the old ones.
 
   /** A letter for each of these, as a short text; `letter` gives '-' for nothing. */
