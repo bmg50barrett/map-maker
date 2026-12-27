@@ -258,7 +258,7 @@ test('bad links are refused, not half read', () => {
 test('every terrain has its own letter, both themes and a drawing (water is plain)', () => {
   const all = Object.values(M.LOOKS);
   assert.strictEqual(new Set(all.map((t) => t.code)).size, all.length);
-  for (const t of all) assert.ok(/^[a-z]$/.test(t.code) && t.fill.length === 2 && t.mark.length === 2 && (t.art || t.code === 'w'), t.label);
+  for (const t of all) assert.ok(/^[a-z]$/.test(t.code) && t.fill.length === 2 && (t.of ? t.of.every((k) => t.art.includes(`var(--${k}-mark)`)) : t.mark.length === 2) && (t.art || t.code === 'w'), t.label);
 });
 
 console.log(failures ? `${failures} FAILURE(S)` : 'map: all checks passed');

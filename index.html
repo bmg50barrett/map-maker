@@ -429,7 +429,7 @@ const POINTS = HexMap.corners(R);
 
 // the colors of the terrains, roads and rivers, as custom properties for both themes, so a theme change needs no redraw
 {
-  const vars = i => Object.entries({ ...HexMap.LOOKS, ...HexMap.LINES }).map(([k, t]) => `--${k}: ${t.fill[i]}; --${k}-mark: ${t.mark[i]};`).join(' ');
+  const vars = i => Object.entries({ ...HexMap.LOOKS, ...HexMap.LINES }).map(([k, t]) => `--${k}: ${t.fill[i]};${t.mark ? ` --${k}-mark: ${t.mark[i]};` : ''}`).join(' ');
   const el = document.createElement('style');
   el.textContent = `:root { ${vars(0)} } [data-theme='dark'] { ${vars(1)} }`;
   document.head.append(el);
@@ -666,7 +666,7 @@ const MAX_SHOWN = 120; // the biggest radius, in pixels, that zooming in gives a
 const hexInner = (col, row) => {
   const t = map.terrain[HexMap.at(col, row)];
   const art = t && !HexMap.placeAt(map, col, row); // (a marker takes the place of the drawing; the color stays)
-  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art" style="color:var(--${t}-mark)">${HexMap.LOOKS[t].art}</g>` : ''}`;
+  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art"${HexMap.TERRAINS[t] ? ` style="color:var(--${t}-mark)"` : ''}>${HexMap.LOOKS[t].art}</g>` : ''}`;
 };
 function draw() {
   const size = HexMap.extent(map.cols, map.rows, R);
