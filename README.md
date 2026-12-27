@@ -7,11 +7,13 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 ## What it does
 
 - **Size:** columns and rows, 1 to 60 each, 10 x 10 to start. Hexes are flat-topped and numbered by column and row (0304 is column 3, row 4). They keep their numbers when the size changes; a smaller map cuts off what is outside it.
-- **Columns:** Map, Mark, Towns, Dungeons, Points of Interest and Ruins each fold to a tab at the left, as in Dungeon Drafter.
+- **Columns:** Map, Mark, Measure, Towns, Dungeons, Points of Interest and Ruins each fold to a tab at the left, as in Dungeon Drafter.
 - **Name:** in the Map column, or click the title over the map.
 - **Terrain:** grassland, forest, jungle, hills, mountains, swamp, desert, snow, water; one to a hex, except hills. Click, or drag with a mouse; tap on a touch screen. Hills share a hex with forest, jungle or desert (forested hills, hills with jungle, sand dunes): mark it with both, in either order, and click it again with one of them to take that one off. **Fill blank hexes** gives the chosen terrain to every hex that has none.
 - **Roads** run from hex center to hex center, curve into each other and branch where they meet. **Trails** are the same but dotted, and join up with roads; on one stretch there is a road or a trail, not both. **Rivers** run along the borders between hexes and cover them; a road over a river gets a bridge. A river that ends at a water hex flows out into it. Both can run on past the map's edge: a road from any outer side of a hex, a river from where a border meets the edge. Drag to draw (going back over the last stretch takes it away), or click a start and then each next point, and right click (or click the last point again) to stop.
 - **Pointer:** marks nothing. Click a marker to rename it, or drag a zoomed map around. Escape puts any tool down and goes back to the Pointer. The page starts with it.
+- **Measure a journey:** click a hex to start, then each stop; right click (or click the last stop again) to finish. The fastest way between stops is drawn, with its miles, hours and days, on foot or on horseback. A day is 8 hours of travel, and a hex that does not fit in it waits until morning: a tent marks each camp. A road or trail helps only when it is followed from hex to hex. Rivers add no time, but crossings without a bridge are counted. Water needs a road or trail across it. The journey itself is not kept.
+- **Hex size and travel times:** 3 miles to start, with the hours to enter each kind of hex; both can be changed, and are kept with the map and its link. A new size scales the times. The numbers come from the regional maps in *Hexploration* by Mystic Arts; terrains it does not cover go by its forest, blank hexes by its plains, and trails take half the time of their terrain.
 - **Towns, dungeons, points of interest (POIs) and ruins:** one marker to a hex, on top of the terrain. Name, rename and remove them in their lists.
 - **Name after placing:** on, a marker you place is ready to be named right on the map: type, then Enter or a click elsewhere finishes the name and you can place the next. Off, it gets a numbered name. Click a marker to rename it.
 - **Erasing:** a whole hex (terrain, marker, its roads and trails and the rivers along its sides), or only roads, trails or rivers. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change, New Map included. A drag is one step.
@@ -24,7 +26,7 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 
 `map.js` holds the terrains, geometry, edits and links, with no page (`window.HexMap`, or `require` in Node). `index.html` is the page. There is no build step.
 
-To add a terrain, add an entry to `TERRAINS` in `map.js` with a letter no other terrain has. Two terrains that share a hex have an entry in `STACKS`. The colors of roads and rivers are in `LINES`. A new kind of marker is an entry in `PLACES`, a drawing in the page's `PLACE_ART`, and a list section in the page. Old links must keep opening: never change or reuse a letter, and raise `LINK_VERSION` if the link format changes.
+To add a terrain, add an entry to `TERRAINS` in `map.js` with a letter no other terrain has. Two terrains that share a hex have an entry in `STACKS`. The colors of roads and rivers are in `LINES`. The travel times are in `TRAVEL`: a new terrain needs an entry there too. A new kind of marker is an entry in `PLACES`, a drawing in the page's `PLACE_ART`, and a list section in the page. Old links must keep opening: never change or reuse a letter, and raise `LINK_VERSION` if the link format changes.
 
 ## Tests
 

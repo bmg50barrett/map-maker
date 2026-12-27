@@ -71,7 +71,7 @@ test('a link holds the whole map', () => {
     }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=8&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=9&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -259,6 +259,111 @@ test('every terrain has its own letter, both themes and a drawing (water is plai
   const all = Object.values(M.LOOKS);
   assert.strictEqual(new Set(all.map((t) => t.code)).size, all.length);
   for (const t of all) assert.ok(/^[a-z]$/.test(t.code) && t.fill.length === 2 && (t.of ? t.of.every((k) => t.art.includes(`var(--${k}-mark)`)) : t.mark.length === 2) && (t.art || t.code === 'w'), t.label);
+});
+
+// ---- travel ----
+const strip = (terrain, n = 12) => M.fillBlank(M.create(1, n), terrain); // one column, so there is one way
+const go = (m, n, ride) => M.travel(m, ['0,0', `0,${n}`], ride);
+const keys = (n) => Array.from({ length: n }, (_, i) => `0,${i},s`);
+test('hours to enter a hex, on foot and on horseback, with a road, a trail and neither', () => {
+  const want = { grassland: [1, 1, 2, 0.5, 0.5, 1], hills: [1, 1, 2, 0.5, 0.5, 1], mountains: [1, 4, 8, 0.5, 4, 8] };
+  for (const t of Object.keys(M.LOOKS)) {
+    if (t === 'water') continue;
+    const m = strip(t);
+    const ways = [M.addLines(m, 'road', keys(1)), M.addLines(m, 'trail', keys(1)), m];
+    assert.deepStrictEqual([false, true].flatMap((ride) => ways.map((w) => go(w, 1, ride).hours)), want[t] || [1, 2, 4, 0.5, 2, 4], t);
+  }
+  assert.strictEqual(go(M.create(1, 3), 2).hours, 4, 'blank hexes count as grassland');
+  const half = go(M.addLines(strip('grassland'), 'road', keys(3)), 3, true);
+  assert.deepStrictEqual([half.miles, half.hours, half.days], [9, 1.5, 1]);
+});
+test('8 hours a day: a hex that does not fit waits for the morning', () => {
+  let m = M.paint(strip('forest'), 0, 2, 'mountains'); // 4, then 8, then 4
+  assert.deepStrictEqual([go(m, 1).days, go(m, 2).days, go(m, 3).days], [1, 2, 3]);
+  assert.deepStrictEqual(go(m, 3).camps, ['0,1', '0,2']);
+  assert.strictEqual(go(m, 3).hours, 16);
+  assert.deepStrictEqual([go(strip('forest'), 2).days, go(strip('forest'), 2).camps], [1, []], 'exactly one day');
+  const stops = M.travel(m, ['0,0', '0,1', '0,2', '0,3']);
+  assert.deepStrictEqual([stops.days, stops.hours, stops.legs.map((l) => l.hours)], [3, 16, [4, 8, 4]], 'the day goes on past a stop');
+  m = M.setMiles(strip('mountains'), 6);
+  assert.deepStrictEqual([go(m, 1).days, go(m, 2).days], [2, 4], 'a hex of 16 hours');
+  m = M.setMiles(M.addLines(strip('grassland'), 'road', keys(11)), 1);
+  assert.deepStrictEqual([go(m, 1).hours, go(m, 3).hours, go(m, 4).hours, go(m, 11).miles], [0.5, 1, 1.5, 11], 'thirds of an hour');
+});
+test('a road counts only when it is followed; the fastest way takes it', () => {
+  let m = M.fillBlank(M.create(3, 6), 'forest');
+  const down = (c) => Array.from({ length: 5 }, (_, i) => `${c},${i},s`);
+  m = M.addLines(M.addLines(m, 'road', down(0)), 'road', down(1));
+  assert.strictEqual(M.travel(m, ['0,2', '1,2']).hours, 4, 'from one road over to another beside it');
+  assert.strictEqual(M.travel(m, ['0,0', '0,5']).hours, 5);
+  const near = M.travel(m, ['2,0', '2,5']); // along the column 20 hours; over to the road and back is less
+  assert.ok(near.hours < 20 && near.legs[0].way.some((l) => m.roads[l.key]));
+});
+test('water: no way across but a road or trail, and a way round', () => {
+  let m = M.paint(strip('grassland', 5), 0, 2, 'water');
+  assert.deepStrictEqual([go(m, 4).blocked, go(m, 4).legs.length, go(m, 1).blocked], [0, 0, -1]);
+  assert.strictEqual(go(M.addLines(m, 'road', keys(4)), 4).hours, 4);
+  assert.strictEqual(go(M.addLines(m, 'trail', keys(4)), 4).hours, 4);
+  assert.strictEqual(M.travel(m, ['0,2', '0,1']).hours, 2, 'off the water is fine');
+  m = M.paint(M.create(3, 3), 1, 1, 'water');
+  assert.ok(!M.travel(m, ['1,0', '1,2']).legs[0].way.some((l) => l.to === '1,1'));
+});
+test('rivers add no time; crossings without a bridge are counted', () => {
+  const m = M.addLines(strip('grassland', 4), 'river', keys(3));
+  const wet = M.travel(M.addLines(m, 'road', ['0,1,s']), ['0,0', '0,3']);
+  assert.deepStrictEqual([wet.hours, wet.fords], [5, [{ from: '0,0', to: '0,1' }, { from: '0,2', to: '0,3' }]]);
+  assert.strictEqual(M.travel(M.addLines(M.create(3, 4), 'river', ['1,1,s']), ['1,0', '1,3']).fords.length, 1, 'no detour that costs time');
+});
+test('the way found is never slower than any other (checked against every simple path)', () => {
+  let seed = 7;
+  const roll = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  const kinds = [...Object.keys(M.LOOKS), 'water'];
+  for (let run = 0; run < 40; run++) {
+    let m = M.create(3, 3);
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) {
+      m = M.paint(m, c, r, kinds[roll(kinds.length)]);
+      for (const kind of ['road', 'trail', 'river']) m = M.addLines(m, kind, M.linksOf(m, c, r, 'road').filter((k) => roll(6) === 0 && M.linksOf(m, c, r, kind).includes(k)));
+    }
+    const ride = !!roll(2);
+    const step = (a, b) => { const t = M.travel(m, [a, b], ride); return t.legs[0] && t.legs[0].way.length === 1 ? t.legs[0].way[0].hours : null; };
+    const hexes = Array.from({ length: 9 }, (_, i) => `${i % 3},${Math.floor(i / 3)}`);
+    let best = Infinity;
+    const walk = (at, seen, clock) => {
+      if (at === '2,2') { best = Math.min(best, clock); return; }
+      for (const to of hexes) {
+        if (seen.includes(to) || M.route(m, 'road', at, to).length !== 1) continue;
+        const t = step(at, to);
+        if (t === null) continue; // (no way straight over, or a detour is faster)
+        const left = 8 - (clock % 8);
+        walk(to, [...seen, to], (t > left && left < 8 ? clock + left : clock) + t);
+      }
+    };
+    walk('0,0', ['0,0'], 0);
+    const got = M.travel(m, ['0,0', '2,2'], ride);
+    const end = got.legs[0] ? got.legs[0].way.at(-1).clock : Infinity;
+    assert.strictEqual(end, best, `run ${run}`);
+  }
+});
+test('hex size and travel times: they scale together, and links keep them', () => {
+  let m = M.setMiles(M.create(), 6);
+  assert.deepStrictEqual([M.hoursFor(m, 'road'), M.hoursFor(m, 'mountains')], [2, 16]);
+  m = M.setHours(m, 'forestedHills', 12);
+  assert.strictEqual(M.hoursFor(M.setMiles(m, 3), 'forestedHills'), 6);
+  assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
+  assert.ok(M.toLink(m).endsWith('&m=6&w=k12'));
+  assert.deepStrictEqual(M.setHours(m, 'forestedHills', 8).hours, {}, 'the usual time is not kept');
+  assert.deepStrictEqual(M.setHours(m, 'forestedHills', null).hours, {});
+  for (const bad of [0, -1, NaN, 1e4, 0.001]) { assert.throws(() => M.setMiles(m, bad), RangeError); assert.throws(() => M.setHours(m, 'road', bad), RangeError); }
+  const old = M.parseLink('#v=8&s=5x5&h=g3');
+  assert.deepStrictEqual([old.miles, old.hours], [3, {}]);
+  assert.deepStrictEqual(M.parseLink('#v=9&s=5x5&m=-4&w=r0,z9,,gx'), M.create(5, 5), 'nonsense is left out');
+  assert.strictEqual(new Set(Object.values(M.TRAVEL).map((t) => t.code)).size, Object.keys(M.TRAVEL).length);
+});
+test('a journey over the biggest map is quick', () => {
+  const m = M.create(60, 60);
+  const start = Date.now();
+  assert.strictEqual(M.travel(m, ['0,0', '59,59']).legs[0].way.length, 89);
+  assert.ok(Date.now() - start < 1000);
 });
 
 console.log(failures ? `${failures} FAILURE(S)` : 'map: all checks passed');

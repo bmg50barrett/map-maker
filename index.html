@@ -24,7 +24,7 @@
 
   /* The columns ("blades"), as in Dungeon Drafter. The open ones stand side by side in their usual order; the folded ones stack
      in one narrow bar at the left, so folding a column gives its room to the map. */
-  .blades { display: grid; grid-template-columns: repeat(6, auto); grid-template-rows: repeat(5, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
+  .blades { display: grid; grid-template-columns: repeat(8, auto); grid-template-rows: repeat(6, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
   .blade { --wide: 320px; display: flex; flex-direction: column; width: var(--wide); min-height: 0; overflow: hidden; border-left: 1px solid var(--tint); grid-row: 1 / -1; transition: width 0.22s ease; }
   .blade[data-blade='map'] { --wide: 268px; } /* (little in it, so it takes less of the map's room) */
   .blade:nth-child(1) { grid-column: 2; }
@@ -32,6 +32,8 @@
   .blade:nth-child(3) { grid-column: 4; }
   .blade:nth-child(4) { grid-column: 5; }
   .blade:nth-child(5) { grid-column: 6; }
+  .blade:nth-child(6) { grid-column: 7; }
+  .blade:nth-child(7) { grid-column: 8; }
   .blade.collapsed { grid-row: auto; grid-column: 1; width: 48px; border-left: 0; }
   .blade-head { margin: 0 16px; padding: 0; }
   .blade-toggle {
@@ -126,6 +128,24 @@
   .places .hex { flex: none; width: 2.6em; font-family: var(--font-display); color: var(--heading); font-variant-numeric: tabular-nums; }
   .places input { flex: 1; min-width: 0; }
 
+  /* the Measure column: what a journey comes to, and the travel times */
+  .chips.wide { grid-template-columns: 1fr; }
+  .journey { margin: 16px 0 0; padding: 10px 14px; background: var(--quote-fill); border-top: var(--stroke-section) solid var(--gold); border-bottom: var(--stroke-section) solid var(--gold); }
+  .journey dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; }
+  .journey dt { color: var(--muted); }
+  .journey dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  .journey dd small { display: block; font-size: 15px; font-weight: 400; }
+  .journey ol { margin: 10px 0 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--write-in); font-size: 15px; }
+  .journey li + li { margin-top: 4px; }
+  .journey .error { margin: 0; }
+  .journey dl + .error { margin-top: 8px; }
+  .journey-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+  .journey-links[hidden] { display: none; }
+  .measure-size { margin-top: 20px; }
+  .times { display: grid; grid-template-columns: minmax(0, 1fr) 84px; align-items: center; gap: 6px 12px; }
+  .times label { font-size: 16px; }
+  .credit { margin-top: 14px; }
+
   /* the page's title row, and the notes under it */
   .title { display: flex; align-items: center; gap: 14px; }
   .chit { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 3px; font-size: 15px; color: var(--on-fill); background: var(--fill); border: 1px solid var(--gold); white-space: nowrap; }
@@ -166,7 +186,7 @@
   /* a marker's name being typed, right where its label is */
   .map-box input.naming { position: absolute; width: auto; height: 32px; padding: 0 8px; font-family: var(--font-display); font-size: 18px; text-align: center; background: var(--sheet); border: 2px solid var(--wine); outline: none; }
   .naming[hidden] { display: none; }
-  .hint-by-pointer { position: fixed; opacity: .75; z-index: 30; left: 0; top: 0; padding: 4px 10px; font-size: 15px; line-height: 1.4; white-space: nowrap; pointer-events: none; color: var(--ink); background: var(--sheet); border: 1px solid var(--gold); }
+  .hint-by-pointer { position: fixed; opacity: .75; z-index: 30; left: 0; top: 0; padding: 4px 10px; font-size: 15px; line-height: 1.4; white-space: pre; pointer-events: none; color: var(--ink); background: var(--sheet); border: 1px solid var(--gold); }
   .hint-by-pointer[hidden] { display: none; }
   .cell { fill: var(--sheet); stroke: var(--write-in); stroke-width: 1.5; }
   .art { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
@@ -188,8 +208,12 @@
   .lines .bridge-edge { stroke: var(--road-mark); stroke-width: 13; stroke-linecap: butt; }
   .lines .bridge { stroke: var(--road); stroke-width: 8.5; stroke-linecap: butt; }
   .lines .ahead { stroke: var(--wine); stroke-width: 3.5; stroke-dasharray: 2 8; }
+  .lines .trip-edge { stroke: var(--sheet); stroke-width: 9; }
+  .lines .trip { stroke: var(--wine); stroke-width: 4.5; }
+  .camp { fill: var(--sheet); stroke: var(--wine); stroke-width: 2.6; stroke-linejoin: round; }
   .spot { fill: var(--sheet); stroke: var(--wine); stroke-width: 3.5; }
   .arrow { fill: currentColor; }
+  .ruler { fill: none; stroke: currentColor; stroke-width: 5; stroke-linejoin: miter; }
   .numbers { pointer-events: none; }
   .place { pointer-events: none; }
   .place .walls { fill: var(--fill); stroke: var(--sheet); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
@@ -329,6 +353,37 @@
           </fieldset>
         </div>
       </section>
+      <section class="blade" id="blade-measure" data-blade="measure">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-measure-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 16.500l14-14 5 5-14 14z"/><path d="M6 13l2 2M9.500 9.500l3 3M13 6l2 2"/></svg>
+          <span class="blade-title">Measure</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-measure-body">
+          <div class="chips wide" id="measureChips"></div>
+          <fieldset class="field chip-group">
+            <legend><span>Travel<button type="button" class="info" aria-controls="travelTip" aria-expanded="false" aria-label="About Travel">i</button></span></legend>
+            <div class="chips">
+              <label class="chip"><input type="radio" name="travel" value="foot" checked><span class="chip-body">On foot</span></label>
+              <label class="chip"><input type="radio" name="travel" value="horse"><span class="chip-body">On horseback</span></label>
+            </div>
+          </fieldset>
+          <div class="journey" id="journey" role="status"></div>
+          <div class="journey-links" id="journeyLinks" hidden>
+            <button type="button" class="link-btn" id="lastStop">Take off the last stop</button>
+            <button type="button" class="link-btn" id="clearTrip">Clear</button>
+          </div>
+          <label class="field measure-size" for="miles"><span>Hex size in miles<button type="button" class="info" aria-controls="milesTip" aria-expanded="false" aria-label="About Hex size">i</button></span>
+            <input type="number" id="miles" min="0.5" max="100" step="0.5" inputmode="decimal" aria-describedby="milesError"></label>
+          <p class="error" id="milesError" role="alert"></p>
+          <fieldset class="field chip-group">
+            <legend><span>Hours to enter a hex<button type="button" class="info" aria-controls="hoursTip" aria-expanded="false" aria-label="About Hours to enter a hex">i</button></span> <span class="legend-links"><button type="button" class="link-btn" id="resetHours">Reset</button></span></legend>
+            <div class="times" id="times"></div>
+            <p class="error" id="hoursError" role="alert"></p>
+          </fieldset>
+          <p class="hint credit">Travel times are based on Hexploration by Mystic Arts.</p>
+        </div>
+      </section>
       <section class="blade" id="blade-town" data-blade="town">
         <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-town-body">
           <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V11l9-8 9 8v10z"/><path d="M10 21v-6h4v6"/></svg>
@@ -380,6 +435,9 @@
     <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b>, <b>POI</b> (point of interest) and <b>Ruins</b> put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
     <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon, POI or ruins, start typing its name right on the map. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
     <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>Trail:</b> the same, as a dotted line; trails and roads join too, and each takes the place of the other. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Go on past the edge of the map and the road or river leaves it there. Dragging back over what you just drew takes it away.</p>
+    <p class="info-tip" id="travelTip" role="tooltip">Click a hex to start, then each stop on the way. The <b>fastest way</b> between stops is found for you. Right click, or click the last stop again, to finish; the next click then starts a new journey.<br>A day is 8 hours of travel. A hex that does not fit in the day waits until morning: a tent marks each camp. A horse takes half as long on roads and through grassland and hills.<br>A road or trail helps only when you follow it from hex to hex. Rivers take no extra time, but crossings without a bridge are counted. Water needs a road or trail across it.</p>
+    <p class="info-tip" id="milesTip" role="tooltip">The distance across a hex, and from one hex to the next. A new size changes the travel times to match. It is kept with the map and in its link.</p>
+    <p class="info-tip" id="hoursTip" role="tooltip">On foot. A trail takes half the hours of its terrain. Blank hexes count as grassland. The times are kept with the map and in its link.</p>
     <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and trails, and the rivers along its sides. <b>Roads</b>, <b>Trails</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
   </aside>
 
@@ -415,7 +473,7 @@
   </main>
 </div>
 
-<div id="nodeHint" class="hint-by-pointer" role="tooltip" hidden>Click to add a node, right click to stop.</div>
+<div id="nodeHint" class="hint-by-pointer" role="tooltip" hidden></div>
 <div id="shareToast" class="share-toast" role="status" aria-live="polite" hidden>Link has been copied to the clipboard</div>
 
 <script src="map.js"></script>
@@ -482,6 +540,8 @@ const LINE_ART = {
 const lineIcon = (k, dashed) => `<polygon class="cell" points="${POINTS}"${dashed ? ' stroke-dasharray="9 7"' : ''}/><g class="lines">${LINE_ART[k]}</g>`;
 $('pointerChips').innerHTML = chip('pointer', 'Pointer', '<path class="arrow" d="M-16-34v58l14-13 10 23 11-5-10-22h19z"/>');
 $('featureChips').innerHTML = Object.entries(HexMap.LINES).map(([k, l]) => chip(k, l.label, lineIcon(k))).join('');
+$('measureChips').innerHTML = chip('measure', 'Measure a journey', '<path class="ruler" d="M-38 22L22-38 38-22-22 38z"/><path class="ruler" d="M-26 10l9 9M-14-2l14 14M-2-14l9 9M10-26l14 14"/>');
+$('times').innerHTML = Object.entries(HexMap.TRAVEL).map(([k, t]) => `<label for="hours-${k}">${esc(t.label)}</label><input type="number" id="hours-${k}" data-key="${k}" min="0.5" max="${HexMap.MAX_HOURS}" step="0.5" inputmode="decimal" aria-describedby="hoursError">`).join('');
 $('eraseChips').innerHTML = chip('erase', 'Whole hex', `<polygon class="cell" points="${POINTS}" stroke-dasharray="9 7"/>`)
   + chip('erase-road', 'Roads', lineIcon('road', true)) + chip('erase-trail', 'Trails', lineIcon('trail', true)) + chip('erase-river', 'Rivers', lineIcon('river', true));
 document.querySelector('input[name="brush"][value="pointer"]').checked = true;
@@ -497,6 +557,8 @@ document.addEventListener('change', e => { if (e.target.name === 'brush') toolCh
 function toolChanged() {
   fillState();
   aim = null; from = null; drawAim();
+  if (brush() !== 'measure') stopTrip();
+  drawTrip();
   svg.classList.toggle('pointing', brush() === 'pointer');
 }
 /** Escape puts the tool down: back to the Pointer. (In a field, or with a tip open, it does its own job there first.) */
@@ -538,6 +600,78 @@ function changeSize() {
 }
 $('cols').addEventListener('change', changeSize); $('rows').addEventListener('change', changeSize);
 
+// ---------- measuring a journey ----------
+// It is only looked at, so it is not part of the map or of undo. It follows the map: draw a road, and it may take it.
+let trip = { stops: [], open: false }; // the hexes clicked, as 'c,r', and whether the next click adds one
+let ahead = null; // the hex under the mouse while stops are being added
+const riding = () => document.querySelector('input[name="travel"]:checked').value === 'horse';
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+const hexOf = spot => spot.split(',').map(Number);
+const spotName = spot => { const [c, r] = hexOf(spot), p = HexMap.placeAt(map, c, r); return p ? p.name : `Hex ${HexMap.label(c, r)}`; };
+const totals = t => `${plural(t.miles, 'mile')}, ${plural(t.hours, 'hour')}, ${plural(t.days, 'day')}`;
+const noWay = (a, b) => `There is no way from ${spotName(a)} to ${spotName(b)} without crossing water.`;
+function stopTrip() { if (!trip.open) return; trip.open = false; ahead = null; if (trip.stops.length < 2) trip.stops = []; drawTrip(); }
+/** A click on a hex: start there, or go on to it. The last stop again finishes, and the click after that starts a new journey. */
+function clickStop({ col, row }) {
+  const spot = HexMap.at(col, row), last = trip.stops[trip.stops.length - 1];
+  let note = '';
+  if (!trip.open) trip = { stops: [spot], open: true };
+  else if (spot === last) { stopTrip(); return; }
+  else if (HexMap.travel(map, [last, spot], riding()).blocked >= 0) note = noWay(last, spot);
+  else trip.stops.push(spot);
+  ahead = null; drawTrip(note);
+}
+function drawTrip(note = '') {
+  const inMap = trip.stops.every(s => HexMap.inside(map, ...hexOf(s)));
+  if (!inMap) trip = { stops: [], open: false };
+  const { stops, open } = trip, t = HexMap.travel(map, stops, riding());
+  // on the map
+  const p = spot => HexMap.spotAt('road', spot, R), xy = spot => `${p(spot).x} ${p(spot).y.toFixed(2)}`;
+  const line = way => `M${xy(way[0].from)}L${way.map(l => xy(l.to)).join('L')}`;
+  const d = t.legs.filter(l => l.way.length).map(l => line(l.way)).join('');
+  const next = open && ahead && ahead !== stops[stops.length - 1] ? HexMap.travel(map, [...stops, ahead], riding()) : null;
+  const more = next && next.blocked < 0 ? next.legs[next.legs.length - 1].way : [];
+  $('tripLayer').innerHTML = (d ? `<path class="trip-edge" d="${d}"/><path class="trip" d="${d}"/>` : '') + (more.length ? `<path class="ahead" d="${line(more)}"/>` : '')
+    + stops.map(s => `<circle class="spot" cx="${p(s).x}" cy="${p(s).y.toFixed(2)}" r="7.5"/>`).join('')
+    + t.camps.map(s => `<path class="camp" transform="translate(${p(s).x + 23} ${(p(s).y - 9).toFixed(2)})" d="M-10 7L0-9 10 7zM-3 7L0 1 3 7"/>`).join('');
+  // beside the pointer
+  if (brush() === 'measure') pointerHint(open && ahead && mouse, (next ? (next.blocked < 0 ? totals(next) : 'No way there without crossing water') + '\n' : '') + 'Click to add a stop, right click to stop.');
+  // in the column
+  const wrong = note || (t.blocked >= 0 ? noWay(stops[t.blocked], stops[t.blocked + 1]) : '');
+  const fords = t.fords.map(f => `${HexMap.label(...hexOf(f.from))} to ${HexMap.label(...hexOf(f.to))}`).join(', ');
+  const rows = [['Distance', plural(t.miles, 'mile')], ['Travel time', plural(t.hours, 'hour')], ['Days', `${t.days}<small>${t.days > 1 ? plural(t.days - 1, 'night') + ' camped' : 'no camp needed'}</small>`],
+    ...(t.fords.length ? [['River crossings', `${t.fords.length}<small>without a bridge: ${fords}</small>`]] : [])];
+  const legs = t.legs.length > 1 ? `<ol>${t.legs.map(l => `<li>${esc(spotName(l.from))} to ${esc(spotName(l.to))}: ${plural(l.miles, 'mile')}, ${plural(l.hours, 'hour')}</li>`).join('')}</ol>` : '';
+  const html = (t.legs.length ? `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${legs}` : wrong ? ''
+    : `<p class="hint">${stops.length ? `From ${esc(spotName(stops[0]))}. Now click a stop.` : brush() === 'measure' ? 'Click the hex to start from.' : 'Choose Measure a journey, then click a start and each stop on the map.'}</p>`)
+    + (wrong ? `<p class="error">${esc(wrong)}</p>` : '');
+  if ($('journey').innerHTML !== html) $('journey').innerHTML = html;
+  $('journeyLinks').hidden = !stops.length;
+}
+document.addEventListener('change', e => { if (e.target.name === 'travel') drawTrip(); });
+$('clearTrip').onclick = () => { trip = { stops: [], open: false }; drawTrip(); };
+$('lastStop').onclick = () => { trip.stops.pop(); trip.open = trip.stops.length > 0 && brush() === 'measure'; if (!trip.open && trip.stops.length < 2) trip.stops = []; drawTrip(); };
+
+/** A field for a number that is part of the map: `set` gives the map with it, and throws a RangeError for a number that will not do. */
+function numberField(el, error, set) {
+  el.addEventListener('change', () => {
+    let next = null;
+    try { next = set(map, el.value === '' ? NaN : Number(el.value)); } catch (err) { if (!(err instanceof RangeError)) throw err; }
+    error.textContent = next ? '' : `Use a number above 0, up to ${el.max}.`;
+    el.setAttribute('aria-invalid', String(!next));
+    if (next) { commit(next); showTimes(); }
+  });
+}
+numberField($('miles'), $('milesError'), HexMap.setMiles);
+for (const el of $('times').querySelectorAll('input')) numberField(el, $('hoursError'), (m, n) => HexMap.setHours(m, el.dataset.key, n));
+$('resetHours').onclick = () => commit({ ...map, hours: {} });
+function showTimes() {
+  $('miles').value = map.miles;
+  for (const el of $('times').querySelectorAll('input')) { el.value = Math.round(HexMap.hoursFor(map, el.dataset.key) * 100) / 100; el.removeAttribute('aria-invalid'); }
+  $('miles').removeAttribute('aria-invalid'); $('milesError').textContent = ''; $('hoursError').textContent = '';
+  $('resetHours').disabled = !Object.keys(map.hours).length;
+}
+
 const placesOf = (m, kind) => m.places.filter(p => p.kind === kind);
 function renderPlaces() {
   for (const [kind, { one }] of Object.entries(HexMap.PLACES)) {
@@ -559,7 +693,7 @@ function rename(col, row, name) {
   const li = document.querySelector(`.places li[data-col="${col}"][data-row="${row}"]`);
   li.querySelector('input').value = place.name; // (an empty name goes back to what it was)
   li.querySelector('button').setAttribute('aria-label', `Remove ${place.name}`);
-  if (next !== map) { past.push(map); future = []; map = next; say(''); save(); buttons(); }
+  if (next !== map) { past.push(map); future = []; map = next; say(''); save(); buttons(); drawTrip(); }
   drawPlaces();
   if ($('status').textContent) $('status').textContent = describe(cursor);
 }
@@ -677,10 +811,10 @@ function draw() {
     numbers += `<text class="no" x="${p.x}" y="${(p.y - 29).toFixed(2)}">${HexMap.label(c, r)}</text>`;
   }
   svg.setAttribute('viewBox', `${-PAD} ${-PAD} ${size.width + 2 * PAD} ${(size.height + 2 * PAD).toFixed(2)}`);
-  svg.innerHTML = `<g>${cells}</g><g class="lines" id="lineLayer"></g><g class="numbers">${numbers}</g><polygon class="cursor" points="${POINTS}"/><g class="lines aim" id="aimLayer"></g><g id="placeLayer"></g>`;
+  svg.innerHTML = `<g>${cells}</g><g class="lines" id="lineLayer"></g><g class="numbers">${numbers}</g><polygon class="cursor" points="${POINTS}"/><g class="lines aim" id="tripLayer"></g><g class="lines aim" id="aimLayer"></g><g id="placeLayer"></g>`;
   cursor = { col: Math.min(cursor.col, map.cols - 1), row: Math.min(cursor.row, map.rows - 1) };
   if (naming && !HexMap.placeAt(map, naming.col, naming.row)) stopNaming(false); // (its map was replaced)
-  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); drawPlaces(); fit();
+  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); ahead = null; drawTrip(); drawPlaces(); fit();
 }
 // A river's mouth, flowing to the right from 0,0: it widens, and its color and banks fade away into the water.
 const fade = (id, color, to) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${to}" y1="0" y2="0"><stop style="stop-color:var(${color})"/><stop offset="1" style="stop-color:var(${color});stop-opacity:0"/></linearGradient>`;
@@ -705,10 +839,12 @@ function drawAim() {
   $('aimLayer').innerHTML = (way.length > 1 ? `<path class="ahead" d="M${way.map(s => `${p(s).x} ${p(s).y.toFixed(2)}`).join('L')}"/>` : '') + (from ? dot(from) : '') + (aim && aim !== from ? dot(aim) : '');
 }
 /** Beside the mouse while a road or river is drawn click by click: how to go on and how to stop. */
-function nodeHint() {
+const nodeHint = () => pointerHint(from && aim && mouse && !stroke, 'Click to add a node, right click to stop.');
+function pointerHint(on, text) {
   const hint = $('nodeHint');
-  hint.hidden = !(from && aim && mouse && !stroke);
+  hint.hidden = !on;
   if (hint.hidden) return;
+  if (hint.textContent !== text) hint.textContent = text;
   const { width, height } = hint.getBoundingClientRect(); // (kept inside the window: left of or above the pointer at its edges)
   const x = mouse.x + 16 + width > innerWidth - 8 ? Math.max(8, mouse.x - 12 - width) : mouse.x + 16;
   const y = mouse.y + 20 + height > innerHeight - 8 ? mouse.y - 12 - height : mouse.y + 20;
@@ -786,7 +922,7 @@ function render() {
   $('cols').value = map.cols; $('rows').value = map.rows; $('sizeError').textContent = '';
   for (const id of ['cols', 'rows']) $(id).removeAttribute('aria-invalid');
   svg.setAttribute('aria-label', `Hex map, ${map.cols} columns by ${map.rows} rows. Arrow keys move, Enter marks the hex.`);
-  renderPlaces(); draw(); buttons();
+  showTimes(); renderPlaces(); draw(); buttons();
 }
 
 // ---------- marking hexes: click, drag with a mouse, or the arrow keys and Enter ----------
@@ -902,7 +1038,7 @@ function wireMap() {
     if (typing) typing.blur();
     dragged = false;
     if (leaving) return;
-    if (e.pointerType !== 'mouse' || e.button !== 0 || isPlace(brush())) return;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || isPlace(brush()) || brush() === 'measure') return;
     const p = point(e);
     const b = brush(), h = under(p);
     if (b === 'pointer') { // drag a zoomed map around
@@ -942,11 +1078,15 @@ function wireMap() {
     }
     if (kind && e.pointerType === 'mouse') { const on = near(kind, p); if (!stroke) aim = on ? on.spot : null; drawAim(); }
     if (e.pointerType === 'mouse') svg.querySelector('.cursor').classList.toggle('on', !!h && !kind && !rubs(brush()));
+    if (trip.open && brush() === 'measure' && mouse) {
+      const spot = h && HexMap.at(h.col, h.row);
+      if (spot !== ahead) { ahead = spot; drawTrip(); } else if (spot) pointerHint(true, $('nodeHint').textContent);
+    }
     if (h) { if (h.col !== cursor.col || h.row !== cursor.row) moveCursor(h); }
     const text = h ? describe(h) : '';
     if ($('status').textContent !== text) $('status').textContent = text;
   });
-  svg.addEventListener('pointerleave', () => { mouse = null; if (!stroke) { svg.querySelector('.cursor').classList.remove('on'); $('status').textContent = ''; aim = null; drawAim(); } });
+  svg.addEventListener('pointerleave', () => { mouse = null; if (!stroke) { svg.querySelector('.cursor').classList.remove('on'); $('status').textContent = ''; aim = null; drawAim(); if (ahead) { ahead = null; drawTrip(); } } });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) svg.addEventListener(type, () => {
     endStroke(type === 'pointerup');
     svg.classList.remove('panning');
@@ -962,6 +1102,7 @@ function wireMap() {
       return;
     }
     if (rubs(b) && e.pointerType !== 'mouse') { const before = map; rub(rubs(b), p); commit(map, before); }
+    if (h && b === 'measure') { moveCursor(h); clickStop(h); return; }
     if (!h || (e.pointerType === 'mouse' && !isPlace(b) && b !== 'pointer')) return;
     moveCursor(h);
     if (b === 'pointer') { if (HexMap.placeAt(map, h.col, h.row)) startNaming(h.col, h.row); }
@@ -969,8 +1110,9 @@ function wireMap() {
     else if (!rubs(b) && !lift(h)) { const before = map; mark(h); commit(map, before); }
     $('status').textContent = describe(h);
   });
-  // A right click ends the road or river being drawn click by click. (Its menu stays away for as long as one of them is chosen.)
+  // A right click ends the road, river or journey being made click by click. (Its menu stays away for as long as one of them is chosen.)
   svg.addEventListener('contextmenu', e => {
+    if (brush() === 'measure') { e.preventDefault(); stopTrip(); return; }
     if (!lineOf(brush())) return;
     e.preventDefault();
     from = null; drawAim();
@@ -994,6 +1136,7 @@ function wireMap() {
       const b = brush();
       if (b === 'pointer') { if (HexMap.placeAt(map, cursor.col, cursor.row)) startNaming(cursor.col, cursor.row); }
       else if (isPlace(b)) placeMarker(cursor);
+      else if (b === 'measure') clickStop(cursor);
       else if (lineOf(b)) { if (corner()) clickSpot(b, corner()); }
       else if (rubs(b)) commit(HexMap.removeLines(map, rubs(b), HexMap.linksOf(map, cursor.col, cursor.row, rubs(b))));
       else if (!lift(cursor)) { const before = map; mark(cursor); commit(map, before); }
@@ -1016,6 +1159,7 @@ document.addEventListener('keydown', e => {
 });
 $('new').onclick = () => {
   const had = HexMap.marked(map) || map.name;
+  trip = { stops: [], open: false };
   commit(HexMap.create(map.cols, map.rows));
   if (had) say('A new map, the same size. Undo brings back the last one.');
 };
@@ -1038,7 +1182,7 @@ function openLink() {
   if (got.tooNew) { say('That link is from a newer version of the Map Maker. Reload the page to get it.'); return; }
   if (HexMap.toLink(got) === HexMap.toLink(map)) return;
   if (!read(KEPT) && (HexMap.marked(map) || map.name)) write(KEPT, map);
-  past = []; future = []; map = got; say(''); save(); render(); showKept();
+  past = []; future = []; trip = { stops: [], open: false }; map = got; say(''); save(); render(); showKept();
 }
 function showKept() { $('linkNotice').hidden = !usable(read(KEPT)); }
 $('goBack').onclick = () => { const mine = usable(read(KEPT)); write(KEPT, null); showKept(); if (mine) commit(mine); };

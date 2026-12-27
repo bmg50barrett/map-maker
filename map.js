@@ -6,12 +6,13 @@
  * column and row, counted from 1: 0304 is column 3, row 4. In the code both count from 0.
  *
  * A map is plain data: { name, cols, rows, terrain: { '2,3': 'forest' }, places: [{ kind: 'town', col, row, name }],
- * roads: { '2,3,s': true }, trails: {}, rivers: { '2,3,s': true } }. Roads, trails and rivers are sets of links between two hexes that touch: a
+ * roads: { '2,3,s': true }, trails: {}, rivers: { '2,3,s': true }, miles: 3, hours: {} }. `miles` is the width of a hex, and `hours`
+ * the travel times that differ from the usual ones (see TRAVEL). Roads, trails and rivers are sets of links between two hexes that touch: a
  * road or trail crosses the border the two share, from center to center, and a river runs along it.
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 8; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains; 8: trails)
+  const LINK_VERSION = 9; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains; 8: trails; 9: hex size and travel times)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -90,6 +91,20 @@
     trail: { label: 'Trail', field: 'trails', one: 'stretch of trail', many: 'stretches of trail', code: 'a', fill: ['#6e4a26', '#e2c892'], mark: ['#f3e4bd', '#1f1610'] },
     river: { label: 'River', field: 'rivers', one: 'stretch of river', many: 'stretches of river', code: 'i', fill: ['#62b6e6', '#4a95c2'], mark: ['#2f6f96', '#12324a'] },
   };
+  // Hours to enter a hex on foot, for a hex 3 miles across. The numbers are those of the regional maps in Hexploration by Mystic
+  // Arts; terrains it does not have go by its forest. `ride`: a horse takes half as long. A blank hex counts as grassland, and
+  // water is not here because only a road or trail leads across it. `code` is used in share links: never change or reuse one.
+  const TRAVEL = {
+    road: { label: 'Road', code: 'r', hours: 1, ride: true },
+    ...Object.fromEntries(Object.entries({
+      grassland: [2, true], hills: [2, true], forest: [4], jungle: [4], swamp: [4], desert: [4], snow: [4], mountains: [8],
+      forestedHills: [4], jungleHills: [4], dunes: [4],
+    }).map(([key, [hours, ride = false]]) => [key, { label: LOOKS[key].label, code: LOOKS[key].code, hours, ride }])),
+  };
+  const DEFAULT_MILES = 3;
+  const MAX_MILES = 100; // the width of a hex
+  const MAX_HOURS = 999;
+  const DAY = 8; // hours of travel in a day
   const crosses = (kind) => kind !== 'river'; // a road or a trail: from hex center to hex center, where a river follows the borders
   const BY_CODE = Object.fromEntries(Object.entries(LOOKS).map(([key, t]) => [t.code, key]));
 
@@ -103,10 +118,10 @@
 
   function create(cols = DEFAULT_SIZE, rows = DEFAULT_SIZE) {
     if (!isSize(cols) || !isSize(rows)) throw new RangeError(`a map is 1 to ${MAX_SIZE} hexes each way`);
-    return { name: '', cols, rows, terrain: {}, places: [], roads: {}, trails: {}, rivers: {} };
+    return { name: '', cols, rows, terrain: {}, places: [], roads: {}, trails: {}, rivers: {}, miles: DEFAULT_MILES, hours: {} };
   }
   const placeAt = (map, col, row) => map.places.find((t) => t.col === col && t.row === row) || null;
-  const marked = (map) => Object.keys(map.terrain).length + map.places.length + Object.values(LINES).reduce((n, { field }) => n + Object.keys(map[field]).length, 0);
+  const marked = (map) => Object.keys(map.terrain).length + map.places.length + Object.keys(map.hours).length + (map.miles === DEFAULT_MILES ? 0 : 1) + Object.values(LINES).reduce((n, { field }) => n + Object.keys(map[field]).length, 0);
 
   /** Set a hex's terrain, or clear it with null. A place on it stays. */
   function paint(map, col, row, terrain) {
@@ -368,6 +383,120 @@
     return best && best.key;
   }
 
+  // ---- travel -----------------------------------------------------------------------------------------------------
+
+  const cents = (n) => Math.round(n * 100) / 100;
+  const isAmount = (n, max) => Number.isFinite(n) && cents(n) > 0 && n <= max;
+  const usualHours = (map, key) => (TRAVEL[key].hours * map.miles) / DEFAULT_MILES;
+  /** The hours it takes on foot to enter a hex of this kind (a key of TRAVEL). */
+  const hoursFor = (map, key) => map.hours[key] ?? usualHours(map, key);
+  /** Set the width of a hex in miles. Every travel time changes with it. */
+  function setMiles(map, miles) {
+    if (!isAmount(miles, MAX_MILES)) throw new RangeError(`a hex is up to ${MAX_MILES} miles wide`);
+    if (cents(miles) === map.miles) return map;
+    const next = { ...map, miles: cents(miles) };
+    next.hours = Object.fromEntries(Object.entries(map.hours).map(([key, h]) => [key, Math.min(MAX_HOURS, Math.max(0.01, cents((h * next.miles) / map.miles)))]));
+    return next;
+  }
+  /** Set the hours it takes on foot to enter a hex of this kind; null goes back to the usual time. */
+  function setHours(map, key, hours) {
+    if (hours !== null && !isAmount(hours, MAX_HOURS)) throw new RangeError(`a hex takes up to ${MAX_HOURS} hours`);
+    const next = { ...map.hours };
+    if (hours === null || cents(hours) === cents(usualHours(map, key))) delete next[key];
+    else next[key] = cents(hours);
+    return next[key] === map.hours[key] ? map : { ...map, hours: next };
+  }
+  /** The hours to go over a link into the hex `to`. A road or trail only counts when it runs along the link itself: a road takes its
+      own time, and a trail half that of the terrain. Into water there is no other way (a trail there goes by grassland). */
+  function linkHours(map, key, to, ride) {
+    const terrain = map.terrain[to] || 'grassland';
+    const road = map.roads[key];
+    if (terrain === 'water' && !road && !map.trails[key]) return Infinity;
+    const kind = road ? 'road' : terrain === 'water' ? 'grassland' : terrain;
+    return hoursFor(map, kind) / (map.trails[key] ? 2 : 1) / (ride && TRAVEL[kind].ride ? 2 : 1);
+  }
+  // Time on the way is counted in hours of travel, DAY to a day, so 8 is both the end of the first day and the start of the
+  // second. A hex that does not fit in what is left of a day waits for the next morning.
+  const tidy = (t) => Math.round(t * 1e6) / 1e6; // (thirds of an hour add up to whole ones)
+  const enter = (clock, hours) => {
+    const morning = tidy(Math.ceil(tidy(clock / DAY)) * DAY);
+    return tidy(clock + hours) > morning && morning > clock ? morning : clock;
+  };
+  /** The fastest way from hex to hex, setting out at this time: the links in order, each { to, key, hours, start, clock }, or null
+      when there is no way. Among ways that arrive together it is the one with the fewest hours, then unbridged rivers, then hexes, then the straightest. */
+  function fastest(map, from, to, ride, clock) {
+    const near = links(map).nodes.road;
+    const [a, b] = [spotAt('road', from, 1), spotAt('road', to, 1)];
+    const off = (spot) => { const p = spotAt('road', spot, 1); return Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)); };
+    const less = (x, y) => { for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > 1e-7) return x[i] < y[i]; return false; };
+    const best = { [from]: { cost: [clock, 0, 0, 0, 0] } };
+    const done = {};
+    const heap = [{ spot: from, cost: best[from].cost }]; // (the least cost is at 0, and each one is before those at 2i+1 and 2i+2)
+    const push = (one) => {
+      let i = heap.push(one) - 1;
+      for (let up; i && less(one.cost, heap[up = (i - 1) >> 1].cost); i = up) { heap[i] = heap[up]; heap[up] = one; }
+    };
+    const pop = () => {
+      const top = heap[0];
+      const last = heap.pop();
+      if (!heap.length) return top;
+      let i = 0;
+      for (;;) {
+        let kid = 2 * i + 1;
+        if (kid + 1 < heap.length && less(heap[kid + 1].cost, heap[kid].cost)) kid++;
+        if (kid >= heap.length || !less(heap[kid].cost, last.cost)) break;
+        heap[i] = heap[kid];
+        i = kid;
+      }
+      heap[i] = last;
+      return top;
+    };
+    while (heap.length) {
+      const { spot, cost } = pop();
+      if (done[spot]) continue;
+      done[spot] = true;
+      if (spot === to) break;
+      for (const l of near[spot]) {
+        if (isExit(l.to) || done[l.to]) continue;
+        const hours = linkHours(map, l.key, l.to, ride);
+        if (hours === Infinity) continue;
+        const start = enter(cost[0], hours);
+        const ford = !!map.rivers[l.key] && !map.roads[l.key] && !map.trails[l.key];
+        const next = [tidy(start + hours), tidy(cost[1] + hours), cost[2] + (ford ? 1 : 0), cost[3] + 1, cost[4] + off(l.to)];
+        if (best[l.to] && !less(next, best[l.to].cost)) continue;
+        best[l.to] = { cost: next, back: spot, link: { from: spot, to: l.to, key: l.key, hours, start, clock: next[0], camp: start > cost[0] || (start > 0 && start % DAY === 0), ford } };
+        push({ spot: l.to, cost: next });
+      }
+    }
+    if (!done[to]) return null;
+    const way = [];
+    for (let s = to; s !== from; s = best[s].back) way.unshift(best[s].link);
+    return way;
+  }
+  const halfUp = (h) => Math.ceil(tidy(h * 2)) / 2;
+  /**
+   * A journey from stop to stop (hexes, as 'c,r'), on foot or with `ride` on horseback, each stretch the fastest way.
+   * Gives `miles`; `hours` on the move, up to the next half hour; `days`, of 8 hours each; `fords`, the rivers crossed with no bridge,
+   * and `camps`, the hexes where a night is spent before going on; `legs`, the same for each stretch with its `way`; and `blocked`,
+   * the number of the first leg with no way, or -1. A journey stops short at a blocked leg.
+   */
+  function travel(map, stops, ride = false) {
+    const legs = [];
+    let clock = 0;
+    let blocked = -1;
+    for (let i = 1; i < stops.length; i++) {
+      const way = fastest(map, stops[i - 1], stops[i], ride, clock);
+      if (!way) { blocked = i - 1; break; }
+      if (way.length) clock = way[way.length - 1].clock;
+      legs.push({ from: stops[i - 1], to: stops[i], way, miles: cents(way.length * map.miles), hours: halfUp(way.reduce((n, l) => n + l.hours, 0)) });
+    }
+    const way = legs.flatMap((l) => l.way);
+    return {
+      legs, blocked, miles: cents(way.length * map.miles), hours: halfUp(way.reduce((n, l) => n + l.hours, 0)), days: Math.ceil(tidy(clock / DAY)),
+      fords: way.filter((l) => l.ford).map(({ from, to }) => ({ from, to })), camps: way.filter((l) => l.camp).map((l) => l.from),
+    };
+  }
+
   // Small bends that look drawn by hand come from the link's key, so a map always looks the same.
   function bend(key, salt) { // -1 to 1
     let h = 2166136261 ^ salt;
@@ -530,11 +659,12 @@
     return { rivers: out.join(''), exits: exits.join(''), mouths };
   }
 
-  // ---- share links: #v=8&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&a=<trails>&rx=&ix=&ax=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins> ----
+  // ---- share links: #v=9&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&a=<trails>&rx=&ix=&ax=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins>&m=<miles>&w=<travel times> ----
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
   // end are left out. r, i and a read them the same way: a letter says which of a hex's own links (see links) have a road, river or trail,
   // a to g for 1 to 7,
-  // adding 1 for s, 2 for d and 4 for u. rx, ix and ax go through the exits in the order links() lists them, with x for each in use. t, d, p and u are col:row:name, joined by commas. Old links must keep opening: a change
+  // adding 1 for s, 2 for d and 4 for u. rx, ix and ax go through the exits in the order links() lists them, with x for each in use. t, d, p and u are col:row:name, joined by commas. m is the width of a hex
+  // if it is not 3 miles, and w the travel times that were changed: the code from TRAVEL and the hours, joined by commas. Old links must keep opening: a change
   // to this format takes a new LINK_VERSION, and parseLink keeps reading the old ones.
 
   /** A letter for each of these, as a short text; `letter` gives '-' for nothing. */
@@ -582,6 +712,9 @@
       const list = map.places.filter((p) => p.kind === kind).map((p) => `${p.col + 1}:${p.row + 1}:${encodeURIComponent(p.name)}`);
       if (list.length) parts.push(`${code}=${list.join(',')}`);
     }
+    if (map.miles !== DEFAULT_MILES) parts.push(`m=${map.miles}`);
+    const times = Object.keys(TRAVEL).filter((key) => map.hours[key]).map((key) => TRAVEL[key].code + map.hours[key]);
+    if (times.length) parts.push(`w=${times.join(',')}`);
     return '#' + parts.join('&');
   }
 
@@ -614,6 +747,11 @@
         const [c, r, name] = p.split(':');
         out = addPlace(out, kind, +c - 1, +r - 1, decodeURIComponent(name || ''));
       }
+      if (isAmount(+got.m, MAX_MILES)) out = setMiles(out, +got.m);
+      for (const time of (got.w || '').split(',')) {
+        const key = Object.keys(TRAVEL).find((k) => TRAVEL[k].code === time[0]);
+        if (key && isAmount(+time.slice(1), MAX_HOURS)) out = setHours(out, key, +time.slice(1));
+      }
       return out;
     } catch (err) {
       return null; // (a link cut short or mistyped)
@@ -624,6 +762,7 @@
     LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, STACKS, LOOKS, PLACES, LINES, at, label, isSize, inside, create, placeAt, marked, paint, terrainsAt, lay, lift, fillBlank,
     addPlace, renamePlace, removePlace, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
     linksOf, isExit, addLines, removeLines, spotAt, spotNear, route, stepFrom, lineNear, roadPaths, riverPaths,
+    TRAVEL, DEFAULT_MILES, MAX_MILES, MAX_HOURS, hoursFor, setMiles, setHours, travel,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = HexMap;
   else window.HexMap = HexMap;
