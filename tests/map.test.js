@@ -71,7 +71,7 @@ test('a link holds the whole map', () => {
     }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=5&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=6&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -88,6 +88,9 @@ test('links made with version 3 keep opening', () => {
   assert.deepStrictEqual(m.places, [{ kind: 'dungeon', col: 3, row: 2, name: 'Pit' }, { kind: 'poi', col: 0, row: 1, name: 'Old Stones' }]);
   assert.strictEqual(M.addPlace(m, 'poi', 2, 2).places[2].name, 'POI 1');
   assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
+});
+test('links made with version 6 keep opening', () => {
+  assert.deepStrictEqual(M.parseLink('#v=6&s=3x3&h=gj2-f').terrain, { '0,0': 'grassland', '1,0': 'jungle', '2,0': 'jungle', '1,1': 'forest' });
 });
 test('links made with version 5 keep opening', () => {
   const m = M.parseLink('#v=5&s=3x3&r=a&rx=x-3x&ix=-x&u=2:2:Old%20Hall');
