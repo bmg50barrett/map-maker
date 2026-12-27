@@ -663,7 +663,7 @@ const MAX_SHOWN = 120; // the biggest radius, in pixels, that zooming in gives a
 const hexInner = (col, row) => {
   const t = map.terrain[HexMap.at(col, row)];
   const art = t && !HexMap.placeAt(map, col, row); // (a marker takes the place of the drawing; the color stays)
-  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art" style="color:var(--${t}-mark)"${HexMap.TERRAINS[t].full ? '' : ' transform="translate(0 6) scale(0.86)"'}>${HexMap.TERRAINS[t].art}</g>` : ''}`;
+  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art" style="color:var(--${t}-mark)">${HexMap.TERRAINS[t].art}</g>` : ''}`;
 };
 function draw() {
   const size = HexMap.extent(map.cols, map.rows, R);

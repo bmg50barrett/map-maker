@@ -204,10 +204,10 @@ test('bad links are refused, not half read', () => {
   assert.deepStrictEqual(M.parseLink('#v=99&s=5x5'), { tooNew: true });
   assert.strictEqual(M.marked(M.parseLink('#v=1&s=2x2&h=g999999999&t=9:9:Out')), 4);
 });
-test('every terrain has its own letter, both themes and a drawing', () => {
+test('every terrain has its own letter, both themes and a drawing (water is plain)', () => {
   const all = Object.values(M.TERRAINS);
   assert.strictEqual(new Set(all.map((t) => t.code)).size, all.length);
-  for (const t of all) assert.ok(/^[a-z]$/.test(t.code) && t.fill.length === 2 && t.mark.length === 2 && t.art, t.label);
+  for (const t of all) assert.ok(/^[a-z]$/.test(t.code) && t.fill.length === 2 && t.mark.length === 2 && (t.art || t.code === 'w'), t.label);
 });
 
 console.log(failures ? `${failures} FAILURE(S)` : 'map: all checks passed');
