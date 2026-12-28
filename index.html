@@ -71,7 +71,7 @@
   .chip { position: relative; display: block; margin: 0; cursor: pointer; }
   .chip input { position: absolute; opacity: 0; pointer-events: none; }
   .chip-body {
-    display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 6px 10px; font-size: 15px; font-weight: 400;
+    display: flex; align-items: center; gap: 7px; min-height: var(--tap); padding: 4px 8px; font-size: 15px; font-weight: 400; line-height: 1.1;
     color: var(--muted); background: transparent; border: 1px solid var(--write-in); transition: background 0.12s, color 0.12s, border-color 0.12s; user-select: none;
   }
   .chip:hover .chip-body { border-color: var(--wine); }
@@ -190,6 +190,7 @@
   .hint-by-pointer[hidden] { display: none; }
   .cell { fill: var(--sheet); stroke: var(--write-in); stroke-width: 1.5; }
   .art { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  .art { --farmland-wheat: color-mix(in srgb, var(--wheat) 72%, var(--farmland)); --farmland-earth: color-mix(in srgb, var(--mountains-mark) 48%, var(--farmland)); } /* (fields that are ripe, and plowed) */
   .art .solid { fill: currentColor; stroke: none; }
   .no { font-family: var(--font-text); font-size: 13px; text-anchor: middle; fill: var(--ink); opacity: 0.75; pointer-events: none; }
   .small-hexes .no { display: none; }
@@ -431,7 +432,7 @@
     </div>
 
     <p class="info-tip" id="sizeTip" role="tooltip">How many hexes across and down, 1 to 60 each. Hexes keep their numbers when the size changes; a smaller map cuts off what is outside it, and Undo brings that back.</p>
-    <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Hills</b> stack with forest, jungle or desert: mark a hex with one, then the other. Click it again with either one to take that one off. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
+    <p class="info-tip" id="terrainTip" role="tooltip">Click a hex to mark it, or hold and drag the mouse over many. On a touch screen, tap. <b>Hills</b> stack with light or heavy forest, jungle or desert: mark a hex with one, then the other. Click it again with either one to take that one off. <b>Fill blank hexes</b> gives the chosen terrain to every hex that has none.</p>
     <p class="info-tip" id="placeTip" role="tooltip"><b>Town</b>, <b>Dungeon</b>, <b>POI</b> (point of interest) and <b>Ruins</b> put a marker on the hex you click, on top of its terrain, one to a hex. Click a marker to rename it.</p>
     <p class="info-tip" id="nameNextTip" role="tooltip"><b>On:</b> when you place a town, dungeon, POI or ruins, start typing its name right on the map. Enter, or a click anywhere else, finishes the name, and you can place the next one. <b>Off:</b> it gets a numbered name, which you can change later by clicking it.</p>
     <p class="info-tip" id="featureTip" role="tooltip"><b>Road:</b> drag from hex to hex, and roads that meet join up. <b>Trail:</b> the same, as a dotted line; trails and roads join too, and each takes the place of the other. <b>River:</b> drag along the borders between hexes. Or click where it starts, then where it goes next, as often as you like; right click, or click the last spot again, to stop. Go on past the edge of the map and the road or river leaves it there. Dragging back over what you just drew takes it away.</p>
@@ -489,7 +490,7 @@ const POINTS = HexMap.corners(R);
 {
   const vars = i => Object.entries({ ...HexMap.LOOKS, ...HexMap.LINES }).map(([k, t]) => `--${k}: ${t.fill[i]};${t.mark ? ` --${k}-mark: ${t.mark[i]};` : ''}`).join(' ');
   const el = document.createElement('style');
-  el.textContent = `:root { ${vars(0)} } [data-theme='dark'] { ${vars(1)} }`;
+  el.textContent = `:root { ${vars(0)} --wheat: var(--hills); } [data-theme='dark'] { ${vars(1)} --wheat: var(--hills-mark); }`;
   document.head.append(el);
 }
 const PLACE_ART = {

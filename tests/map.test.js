@@ -71,7 +71,7 @@ test('a link holds the whole map', () => {
     }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=9&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=10&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -92,7 +92,7 @@ test('links made with version 3 keep opening', () => {
 test('hills stack with forest, jungle and desert, and come apart again', () => {
   const on = (m) => m.terrain['1,1'];
   const lay = (...list) => list.reduce((m, t) => M.lay(m, 1, 1, t), M.create(3, 3));
-  for (const [cover, both] of [['forest', 'forestedHills'], ['jungle', 'jungleHills'], ['desert', 'dunes']]) {
+  for (const [cover, both] of [['lightForest', 'lightForestedHills'], ['forest', 'forestedHills'], ['jungle', 'jungleHills'], ['desert', 'dunes']]) {
     for (const m of [lay('hills', cover), lay(cover, 'hills')]) {
       assert.strictEqual(on(m), both);
       assert.strictEqual(on(M.lift(m, 1, 1, cover)), 'hills');
@@ -105,6 +105,7 @@ test('hills stack with forest, jungle and desert, and come apart again', () => {
   }
   assert.strictEqual(on(lay('hills', 'forest', 'jungle')), 'jungleHills', 'one cover takes the place of another');
   assert.strictEqual(on(lay('forest', 'desert')), 'desert', 'no such pair');
+  assert.strictEqual(on(lay('hills', 'lightForest', 'forest')), 'forestedHills', 'a light forest grows heavy');
   assert.strictEqual(on(lay('mountains', 'hills')), 'hills');
   const one = lay('hills');
   assert.strictEqual(M.lift(one, 1, 1, 'hills'), one, 'on its own it stays');
@@ -133,6 +134,9 @@ test('trails work as roads do, and join them', () => {
 test('links made with version 8 keep opening', () => {
   const m = M.parseLink('#v=8&s=3x3&r=a&a=-b&ax=x');
   assert.deepStrictEqual([Object.keys(m.roads), Object.keys(m.trails).length], [['0,0,s'], 2]);
+});
+test('links made with version 10 keep opening', () => {
+  assert.deepStrictEqual(M.parseLink('#v=10&s=4x1&h=aobi').terrain, { '0,0': 'farmland', '1,0': 'lightForest', '2,0': 'badlands', '3,0': 'lightForestedHills' });
 });
 test('links made with version 7 keep opening', () => {
   assert.deepStrictEqual(M.parseLink('#v=7&s=3x1&h=kle').terrain, { '0,0': 'forestedHills', '1,0': 'jungleHills', '2,0': 'dunes' });
@@ -266,7 +270,7 @@ const strip = (terrain, n = 12) => M.fillBlank(M.create(1, n), terrain); // one 
 const go = (m, n, ride) => M.travel(m, ['0,0', `0,${n}`], ride);
 const keys = (n) => Array.from({ length: n }, (_, i) => `0,${i},s`);
 test('hours to enter a hex, on foot and on horseback, with a road, a trail and neither', () => {
-  const want = { grassland: [1, 1, 2, 0.5, 0.5, 1], hills: [1, 1, 2, 0.5, 0.5, 1], mountains: [1, 4, 8, 0.5, 4, 8] };
+  const want = { grassland: [1, 1, 2, 0.5, 0.5, 1], hills: [1, 1, 2, 0.5, 0.5, 1], farmland: [1, 1, 2, 0.5, 0.5, 1], mountains: [1, 4, 8, 0.5, 4, 8], lightForest: [1, 1.5, 3, 0.5, 1.5, 3], badlands: [1, 1.5, 3, 0.5, 1.5, 3] };
   for (const t of Object.keys(M.LOOKS)) {
     if (t === 'water') continue;
     const m = strip(t);
