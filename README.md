@@ -7,7 +7,7 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 ## What it does
 
 - **Size:** columns and rows, 1 to 60 each, 10 x 10 to start. Hexes are flat-topped and numbered by column and row (0304 is column 3, row 4). They keep their numbers when the size changes; a smaller map cuts off what is outside it.
-- **Columns:** Map, Mark, Measure, Towns, Dungeons, Points of Interest and Ruins each fold to a tab at the left, as in Dungeon Drafter.
+- **Columns:** Map, Mark, Measure, Towns, Dungeons, Points of Interest, Ruins and Display each fold to a tab at the left, as in Dungeon Drafter.
 - **Name:** in the Map column, or click the title over the map.
 - **Terrain:** grassland, farmland, light forest, heavy forest, jungle, hills, mountains, swamp, desert, badlands, snow, water; one to a hex, except hills. Click, or drag with a mouse; tap on a touch screen. Hills share a hex with light or heavy forest, jungle or desert (lightly forested hills, forested hills, hills with jungle, sand dunes): mark it with both, in either order, and click it again with one of them to take that one off. **Fill blank hexes** gives the chosen terrain to every hex that has none.
 - **Roads** run from hex center to hex center, curve into each other and branch where they meet. **Trails** are the same but dotted, and join up with roads; on one stretch there is a road or a trail, not both. **Rivers** run along the borders between hexes and cover them; a road over a river gets a bridge. A river that ends at a water hex flows out into it. Both can run on past the map's edge: a road from any outer side of a hex, a river from where a border meets the edge. Drag to draw (going back over the last stretch takes it away), or click a start and then each next point, and right click (or click the last point again) to stop.
@@ -19,6 +19,7 @@ The page is in the house style of Duckweed's D&D Tools, shared with [Dungeon Dra
 - **Erasing:** a whole hex (terrain, marker, its roads and trails and the rivers along its sides), or only roads, trails or rivers. **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change, New Map included. A drag is one step.
 - **Keyboard:** with the map focused, the arrow keys move and Enter marks the hex. For a river they move from corner to corner.
 - **Share** (the button at the top) copies a link that holds the whole map. The map is also kept on the device as you work. Opening someone's link keeps your own map until you choose between them.
+- **Display:** show or hide the hex numbers, and under them the hours to enter each hex on foot, with no road or trail. Both are remembered on the device, not in the map.
 - **Fit** shows the whole map with nothing to scroll. The scroll wheel zooms toward the pointer. Zoomed in, the map scrolls inside its own box.
 - **Print** prints the map alone.
 

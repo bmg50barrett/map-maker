@@ -24,7 +24,7 @@
 
   /* The columns ("blades"), as in Dungeon Drafter. The open ones stand side by side in their usual order; the folded ones stack
      in one narrow bar at the left, so folding a column gives its room to the map. */
-  .blades { display: grid; grid-template-columns: repeat(8, auto); grid-template-rows: repeat(6, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
+  .blades { display: grid; grid-template-columns: repeat(9, auto); grid-template-rows: repeat(7, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
   .blade { --wide: 320px; display: flex; flex-direction: column; width: var(--wide); min-height: 0; overflow: hidden; border-left: 1px solid var(--tint); grid-row: 1 / -1; transition: width 0.22s ease; }
   .blade[data-blade='map'] { --wide: 268px; } /* (little in it, so it takes less of the map's room) */
   .blade:nth-child(1) { grid-column: 2; }
@@ -34,6 +34,7 @@
   .blade:nth-child(5) { grid-column: 6; }
   .blade:nth-child(6) { grid-column: 7; }
   .blade:nth-child(7) { grid-column: 8; }
+  .blade:nth-child(8) { grid-column: 9; }
   .blade.collapsed { grid-row: auto; grid-column: 1; width: 48px; border-left: 0; }
   .blade-head { margin: 0 16px; padding: 0; }
   .blade-toggle {
@@ -193,7 +194,9 @@
   .art { --farmland-wheat: color-mix(in srgb, var(--wheat) 72%, var(--farmland)); --farmland-earth: color-mix(in srgb, var(--mountains-mark) 48%, var(--farmland)); } /* (fields that are ripe, and plowed) */
   .art .solid { fill: currentColor; stroke: none; }
   .no { font-family: var(--font-text); font-size: 13px; text-anchor: middle; fill: var(--ink); opacity: 0.75; pointer-events: none; }
-  .small-hexes .no { display: none; }
+  /* the hours to enter a hex, under its number; the edge in the hex's own color keeps the drawing off it */
+  .hours { font-family: var(--font-text); font-size: 13px; font-weight: 600; text-anchor: middle; fill: var(--alert); stroke: var(--sheet); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+  .small-hexes .no, .small-hexes .hours, .no-ids .no, .no-hours .hours { display: none; }
   /* rivers cover the borders they run along; roads lie over the rivers, on a small bridge where they cross */
   .lines { pointer-events: none; }
   .lines path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
@@ -227,6 +230,7 @@
   .poi .walls { fill: var(--gold); }
   .poi .windows { fill: var(--sheet); }
   .place text { font-family: var(--font-display); font-size: 19px; text-anchor: middle; fill: var(--ink); stroke: var(--sheet); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
+  .crowded .place text { font-size: 16px; }
   .cursor { fill: none; stroke: var(--wine); stroke-width: 4; pointer-events: none; visibility: hidden; }
   .cursor.on, svg:focus-visible .cursor { visibility: visible; }
   .status { grid-column: 1; max-height: var(--tap); line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* (two lines fit beside the zoom buttons, so the map never moves) */
@@ -429,6 +433,27 @@
           <ul class="places" id="list-ruins"></ul>
         </div>
       </section>
+      <section class="blade" id="blade-display" data-blade="display">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-display-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12"/><path d="M12 16v4M8 20h8"/></svg>
+          <span class="blade-title">Display</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-display-body">
+          <label class="switch" for="showIds">
+            <span class="switch-title">Hex numbers<button type="button" class="info" aria-controls="showIdsTip" aria-expanded="false" aria-label="About Hex numbers">i</button></span>
+            <input type="checkbox" id="showIds" role="switch" aria-describedby="showIdsTip" checked>
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-state" id="showIdsState" aria-hidden="true">On</span>
+          </label>
+          <label class="switch" for="showHours">
+            <span class="switch-title">Travel times<button type="button" class="info" aria-controls="showHoursTip" aria-expanded="false" aria-label="About Travel times">i</button></span>
+            <input type="checkbox" id="showHours" role="switch" aria-describedby="showHoursTip" checked>
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-state" id="showHoursState" aria-hidden="true">On</span>
+          </label>
+        </div>
+      </section>
     </div>
 
     <p class="info-tip" id="sizeTip" role="tooltip">How many hexes across and down, 1 to 60 each. Hexes keep their numbers when the size changes; a smaller map cuts off what is outside it, and Undo brings that back.</p>
@@ -439,6 +464,8 @@
     <p class="info-tip" id="travelTip" role="tooltip">Click a hex to start, then each stop on the way. The <b>fastest way</b> between stops is found for you. Right click, or click the last stop again, to finish; the next click then starts a new journey.<br>A day is 8 hours of travel. A hex that does not fit in the day waits until morning: a tent marks each camp. A horse takes half as long on roads and through grassland and hills.<br>A road or trail helps only when you follow it from hex to hex. Rivers take no extra time, but crossings without a bridge are counted. Water needs a road or trail across it.</p>
     <p class="info-tip" id="milesTip" role="tooltip">The distance across a hex, and from one hex to the next. A new size changes the travel times to match. It is kept with the map and in its link.</p>
     <p class="info-tip" id="hoursTip" role="tooltip">On foot. A trail takes half the hours of its terrain. Blank hexes count as grassland. The times are kept with the map and in its link.</p>
+    <p class="info-tip" id="showIdsTip" role="tooltip">The number at the top of each hex: its column, then its row. Numbers are hidden while the hexes are too small to read them; zoom in to see them.</p>
+    <p class="info-tip" id="showHoursTip" role="tooltip">The hours it takes to enter each hex on foot, in parentheses, without a road or trail. Water has none. Change the hours in the Measure column.</p>
     <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and trails, and the rivers along its sides. <b>Roads</b>, <b>Trails</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
   </aside>
 
@@ -759,18 +786,23 @@ field.addEventListener('keydown', e => {
   stopNaming(e.key === 'Enter');
 });
 
-// Name after placing: on or off, remembered on this device. It starts on, but off on a touch screen, where it brings up the keyboard.
-const NAME_KEY = 'mapMaker.nameAfterPlacing';
-{
-  let on = !matchMedia('(pointer: coarse)').matches;
-  try { on = JSON.parse(localStorage.getItem(NAME_KEY)) ?? on; } catch (err) { /* as on a first visit */ }
-  const show = () => { $('nameNextState').textContent = $('nameNext').checked ? 'On' : 'Off'; };
-  $('nameNext').checked = on === true; show();
-  $('nameNext').addEventListener('change', () => {
+/** A switch that is remembered on this device; `changed` runs after each change. */
+function keepSwitch(id, key, first, changed) {
+  let on = first;
+  try { on = JSON.parse(localStorage.getItem(key)) ?? on; } catch (err) { /* as on a first visit */ }
+  const show = () => { $(id + 'State').textContent = $(id).checked ? 'On' : 'Off'; };
+  $(id).checked = on === true; show();
+  $(id).addEventListener('change', () => {
     show();
-    try { localStorage.setItem(NAME_KEY, JSON.stringify($('nameNext').checked)); } catch (err) { /* storage can be blocked */ }
+    try { localStorage.setItem(key, JSON.stringify($(id).checked)); } catch (err) { /* storage can be blocked */ }
+    changed();
   });
 }
+// Name after placing starts on, but off on a touch screen, where it brings up the keyboard.
+keepSwitch('nameNext', 'mapMaker.nameAfterPlacing', !matchMedia('(pointer: coarse)').matches, () => {});
+// What the map shows on its hexes.
+keepSwitch('showIds', 'mapMaker.showNumbers', true, showOnHexes);
+keepSwitch('showHours', 'mapMaker.showTravelTimes', true, showOnHexes);
 
 // ---------- the columns: each folds to a tab at the left, only by hand, and what was chosen is remembered ----------
 const BLADES_KEY = 'mapMaker.columns'; // { column: true (opened by hand) or false (folded by hand) }
@@ -797,11 +829,34 @@ for (const el of document.querySelectorAll('.blade')) {
 // ---------- drawing ----------
 let svg = null, zoom = 1, cursor = { col: 0, row: 0 };
 const MIN_ZOOM = 0.5;
+// With both the number and the hours in it, the top of a hex is full, so its drawing, its marker and the marker's name are smaller, and lower.
+let crowded = false;
+const FULL = ['farmland', 'desert', 'dunes', 'badlands', 'snow']; // (drawn from edge to edge: these stay as they are)
+const shrunk = { art: 'translate(0 6) scale(.86)', pic: 'translate(0 5.5) scale(.74)' };
+const shrink = kind => (crowded ? ` transform="${shrunk[kind]}"` : '');
+function showOnHexes() {
+  const ids = $('showIds').checked, hours = $('showHours').checked;
+  svg.classList.toggle('no-ids', !ids); svg.classList.toggle('no-hours', !hours);
+  const now = ids && hours && !svg.classList.contains('small-hexes');
+  if (now !== crowded) {
+    crowded = now;
+    svg.classList.toggle('crowded', crowded);
+    for (const el of svg.querySelectorAll('.art:not(.full)')) crowded ? el.setAttribute('transform', shrunk.art) : el.removeAttribute('transform');
+    drawPlaces();
+  }
+  for (const [name, y] of [['no', ids && hours ? -31 : -29], ['hours', ids ? -19 : -29]]) for (const el of svg.querySelectorAll('.' + name)) el.setAttribute('y', y);
+}
+/** The hours to enter a hex on foot, as shown on it: none for water. */
+const hoursText = (col, row) => {
+  const t = map.terrain[HexMap.at(col, row)] || 'grassland';
+  return HexMap.TRAVEL[t] ? `(${Math.round(HexMap.hoursFor(map, t) * 100) / 100})` : '';
+};
+const hoursEdge = (col, row) => { const t = map.terrain[HexMap.at(col, row)]; return t ? `stroke:var(--${t})` : ''; };
 const MAX_SHOWN = 120; // the biggest radius, in pixels, that zooming in gives a hex
 const hexInner = (col, row) => {
   const t = map.terrain[HexMap.at(col, row)];
   const art = t && !HexMap.placeAt(map, col, row); // (a marker takes the place of the drawing; the color stays)
-  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art"${HexMap.TERRAINS[t] ? ` style="color:var(--${t}-mark)"` : ''}>${HexMap.LOOKS[t].art}</g>` : ''}`;
+  return `<polygon class="cell" points="${POINTS}"${t ? ` style="fill:var(--${t})"` : ''}/>${art ? `<g class="art${FULL.includes(t) ? ' full"' : `"${shrink('art')}`}${HexMap.TERRAINS[t] ? ` style="color:var(--${t}-mark)"` : ''}>${HexMap.LOOKS[t].art}</g>` : ''}`;
 };
 function draw() {
   const size = HexMap.extent(map.cols, map.rows, R);
@@ -809,13 +864,13 @@ function draw() {
   for (let c = 0; c < map.cols; c++) for (let r = 0; r < map.rows; r++) {
     const p = HexMap.center(c, r, R);
     cells += `<g id="h${c}-${r}" transform="translate(${p.x} ${p.y.toFixed(2)})">${hexInner(c, r)}</g>`;
-    numbers += `<text class="no" x="${p.x}" y="${(p.y - 29).toFixed(2)}">${HexMap.label(c, r)}</text>`;
+    numbers += `<g transform="translate(${p.x} ${p.y.toFixed(2)})"><text class="no">${HexMap.label(c, r)}</text><text class="hours" id="t${c}-${r}" style="${hoursEdge(c, r)}">${hoursText(c, r)}</text></g>`;
   }
   svg.setAttribute('viewBox', `${-PAD} ${-PAD} ${size.width + 2 * PAD} ${(size.height + 2 * PAD).toFixed(2)}`);
   svg.innerHTML = `<g>${cells}</g><g class="lines" id="lineLayer"></g><g class="numbers">${numbers}</g><polygon class="cursor" points="${POINTS}"/><g class="lines aim" id="tripLayer"></g><g class="lines aim" id="aimLayer"></g><g id="placeLayer"></g>`;
   cursor = { col: Math.min(cursor.col, map.cols - 1), row: Math.min(cursor.row, map.rows - 1) };
   if (naming && !HexMap.placeAt(map, naming.col, naming.row)) stopNaming(false); // (its map was replaced)
-  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); ahead = null; drawTrip(); drawPlaces(); fit();
+  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); ahead = null; drawTrip(); drawPlaces(); fit(); showOnHexes();
 }
 // A river's mouth, flowing to the right from 0,0: it widens, and its color and banks fade away into the water.
 const fade = (id, color, to) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${to}" y1="0" y2="0"><stop style="stop-color:var(${color})"/><stop offset="1" style="stop-color:var(${color});stop-opacity:0"/></linearGradient>`;
@@ -851,11 +906,11 @@ function pointerHint(on, text) {
   const y = mouse.y + 20 + height > innerHeight - 8 ? mouse.y - 12 - height : mouse.y + 20;
   hint.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
 }
-const drawHex = (col, row) => { $(`h${col}-${row}`).innerHTML = hexInner(col, row); };
+const drawHex = (col, row) => { $(`h${col}-${row}`).innerHTML = hexInner(col, row); const t = $(`t${col}-${row}`); t.textContent = hoursText(col, row); t.style = hoursEdge(col, row); };
 function drawPlaces(typing) { // typing: { col, row, name }, a name not finished yet
   $('placeLayer').innerHTML = map.places.map(t => {
     const p = HexMap.center(t.col, t.row, R);
-    return `<g class="place ${t.kind}" transform="translate(${p.x} ${p.y.toFixed(2)})">${PLACE_ART[t.kind]}<text y="34">${naming && naming.col === t.col && naming.row === t.row ? '' : esc(typing && typing.col === t.col && typing.row === t.row ? typing.name : t.name)}</text></g>`;
+    return `<g class="place ${t.kind}" transform="translate(${p.x} ${p.y.toFixed(2)})"><g class="pic"${shrink('pic')}>${PLACE_ART[t.kind]}</g><text y="34">${naming && naming.col === t.col && naming.row === t.row ? '' : esc(typing && typing.col === t.col && typing.row === t.row ? typing.name : t.name)}</text></g>`;
   }).join('');
   // a long name near the side of the map slides inward, so it is never cut off
   const width = HexMap.extent(map.cols, map.rows, R).width;
@@ -882,7 +937,7 @@ function fit() {
   svg.style.width = `${Math.floor(width * k)}px`; svg.style.height = `${Math.floor(height * k)}px`;
   placeField();
   svg.classList.toggle('roomy', $('mapBox').scrollWidth > $('mapBox').clientWidth || $('mapBox').scrollHeight > $('mapBox').clientHeight);
-  svg.classList.toggle('small-hexes', R * k < 26);
+  if (svg.classList.contains('small-hexes') !== R * k < 26) { svg.classList.toggle('small-hexes'); showOnHexes(); }
   $('zoomOut').disabled = zoom <= MIN_ZOOM; $('zoomIn').disabled = zoom >= maxZoom; $('zoomFit').disabled = zoom === 1;
 }
 let held = null; // the spot being zoomed on: a point of the window, and where on the map it is, from 0 to 1 each way
