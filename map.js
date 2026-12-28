@@ -6,13 +6,14 @@
  * column and row, counted from 1: 0304 is column 3, row 4. In the code both count from 0.
  *
  * A map is plain data: { name, cols, rows, terrain: { '2,3': 'forest' }, places: [{ kind: 'town', col, row, name }],
- * roads: { '2,3,s': true }, trails: {}, rivers: { '2,3,s': true }, miles: 3, hours: {} }. `miles` is the width of a hex, and `hours`
- * the travel times that differ from the usual ones (see TRAVEL). Roads, trails and rivers are sets of links between two hexes that touch: a
+ * roads: { '2,3,s': true }, trails: {}, rivers: { '2,3,s': true }, miles: 3, hours: {}, encounters: {} }. `miles` is the width of a hex, and `hours`
+ * the travel times that differ from the usual ones (see TRAVEL). `encounters` holds the
+ * Encounter Roller's seed code for each hex that has one, in the order they were rolled. Roads, trails and rivers are sets of links between two hexes that touch: a
  * road or trail crosses the border the two share, from center to center, and a river runs along it.
  * Edits never change the map they are given; they return a new one, which is what makes undo simple.
  */
 (function () {
-  const LINK_VERSION = 10; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains; 8: trails; 9: hex size and travel times; 10: farmland, light forest and badlands)
+  const LINK_VERSION = 11; // (1: towns only; 2: dungeons; 3: points of interest; 4: roads and rivers; 5: their exits off the map, and ruins; 6: jungle; 7: stacked terrains; 8: trails; 9: hex size and travel times; 10: farmland, light forest and badlands; 11: encounters)
   const DEFAULT_SIZE = 10;
   const MAX_SIZE = 60; // columns or rows
   const MAX_NAME = 40;
@@ -117,6 +118,12 @@
       lightForestedHills: [4], forestedHills: [4], jungleHills: [4], dunes: [4],
     }).map(([key, [hours, ride = false]]) => [key, { label: LOOKS[key].label, code: LOOKS[key].code, hours, ride }])),
   };
+  // Where the creatures of an encounter live, by terrain: habitats of the Encounter Roller, which picks from any of them. A stack
+  // has those of both its terrains, and a blank hex goes by grassland, as it does for travel.
+  const HABITATS = {
+    grassland: ['grassland'], farmland: ['grassland'], lightForest: ['forest'], forest: ['forest'], jungle: ['forest'], hills: ['hill'],
+    mountains: ['mountain'], swamp: ['swamp'], desert: ['desert'], badlands: ['desert', 'hill'], snow: ['arctic'], water: ['coastal', 'underwater'],
+  };
   const DEFAULT_MILES = 3;
   const MAX_MILES = 100; // the width of a hex
   const MAX_HOURS = 999;
@@ -134,10 +141,10 @@
 
   function create(cols = DEFAULT_SIZE, rows = DEFAULT_SIZE) {
     if (!isSize(cols) || !isSize(rows)) throw new RangeError(`a map is 1 to ${MAX_SIZE} hexes each way`);
-    return { name: '', cols, rows, terrain: {}, places: [], roads: {}, trails: {}, rivers: {}, miles: DEFAULT_MILES, hours: {} };
+    return { name: '', cols, rows, terrain: {}, places: [], roads: {}, trails: {}, rivers: {}, miles: DEFAULT_MILES, hours: {}, encounters: {} };
   }
   const placeAt = (map, col, row) => map.places.find((t) => t.col === col && t.row === row) || null;
-  const marked = (map) => Object.keys(map.terrain).length + map.places.length + Object.keys(map.hours).length + (map.miles === DEFAULT_MILES ? 0 : 1) + Object.values(LINES).reduce((n, { field }) => n + Object.keys(map[field]).length, 0);
+  const marked = (map) => Object.keys(map.terrain).length + map.places.length + Object.keys(map.hours).length + Object.keys(map.encounters).length + (map.miles === DEFAULT_MILES ? 0 : 1) + Object.values(LINES).reduce((n, { field }) => n + Object.keys(map[field]).length, 0);
 
   /** Set a hex's terrain, or clear it with null. A place on it stays. */
   function paint(map, col, row, terrain) {
@@ -192,9 +199,43 @@
     const place = placeAt(map, col, row);
     return place ? { ...map, places: map.places.filter((p) => p !== place) } : map;
   }
-  /** Clear a hex of everything: its terrain, its place, the roads and trails into it and the rivers along its sides. */
+  /** Clear a hex of everything: its terrain, its place, its encounter, the roads and trails into it and the rivers along its sides. */
   function erase(map, col, row) {
-    return Object.keys(LINES).reduce((m, kind) => removeLines(m, kind, linksOf(m, col, row, kind)), removePlace(paint(map, col, row, null), col, row));
+    return Object.keys(LINES).reduce((m, kind) => removeLines(m, kind, linksOf(m, col, row, kind)), setEncounter(removePlace(paint(map, col, row, null), col, row), col, row, null));
+  }
+
+  // ---- encounters: rolled by the Encounter Roller (its headless build, handed in as E), never here ----
+  const CODE = /^[A-Za-z0-9.+-]{1,400}$/;
+  /** Keep an encounter's seed code on a hex, as the newest, or take it away with null. */
+  function setEncounter(map, col, row, code) {
+    const key = at(col, row);
+    if (code ? !inside(map, col, row) || !CODE.test(code) : !map.encounters[key]) return map;
+    const next = { ...map.encounters };
+    delete next[key]; // (so that it goes to the end)
+    if (code) next[key] = code;
+    return { ...map, encounters: next };
+  }
+  const habitatsOf = (map, col, row) => { const list = terrainsAt(map, col, row); return [...new Set((list.length ? list : ['grassland']).flatMap((t) => HABITATS[t]))]; };
+  /**
+   * Have the Encounter Roller roll one encounter for a hex, by its habitats, and give its seed code (E.roll(code) shows it), or null
+   * when nothing fits. It is one of the `difficulties` (low, moderate, high), at random, from the roller's Random encounter
+   * table, as a room of Dungeon Drafter's is. A roll that fits nothing, or only a crowd, is made again with the roller's
+   * reroll, which is part of the code.
+   */
+  function rollEncounter(E, map, col, row, { levels, difficulties }, random = Math.random) {
+    const ask = { levels, difficulty: difficulties[Math.floor(random() * difficulties.length)], area: 'certain', table: 'shapes', env: habitatsOf(map, col, row), habitats: true, seed: Math.floor(random() * 2 ** 32) };
+    let got = null;
+    for (let ops = ''; ops.length <= 5; ops += 't') {
+      const r = E.roll({ ...ask, ops });
+      if (r.encounter && r.encounter.ok) { got = r.code; if (!r.encounter.crowded) break; }
+    }
+    return got;
+  }
+  /** Party levels typed as text ("3, 3, 4" or "3 3 4"), as a list, or null if they are not 1 to 12 levels from 1 to 20. */
+  function parseParty(text) {
+    const parts = String(text || '').split(/[\s,;/-]+/).filter(Boolean);
+    const levels = parts.map(Number);
+    return parts.length >= 1 && parts.length <= 12 && parts.every((p, i) => /^\d{1,2}$/.test(p) && levels[i] >= 1 && levels[i] <= 20) ? levels : null;
   }
 
   // A link is a pair of hexes that touch: a road runs from one center to the other, a river along the border they share. The
@@ -276,6 +317,7 @@
     if (cols === map.cols && rows === map.rows) return map;
     const next = { ...map, cols, rows };
     next.terrain = Object.fromEntries(Object.entries(map.terrain).filter(([key]) => inside(next, ...key.split(',').map(Number))));
+    next.encounters = Object.fromEntries(Object.entries(map.encounters).filter(([key]) => inside(next, ...key.split(',').map(Number))));
     next.places = map.places.filter((p) => inside(next, p.col, p.row));
     const { all, exits } = links(next);
     for (const [kind, { field }] of Object.entries(LINES)) next[field] = Object.fromEntries(Object.entries(map[field]).filter(([key]) => all[kind][key]));
@@ -675,12 +717,13 @@
     return { rivers: out.join(''), exits: exits.join(''), mouths };
   }
 
-  // ---- share links: #v=10&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&a=<trails>&rx=&ix=&ax=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins>&m=<miles>&w=<travel times> ----
+  // ---- share links: #v=11&s=10x10&n=Name&h=<terrain>&r=<roads>&i=<rivers>&a=<trails>&rx=&ix=&ax=<their exits>&t=<towns>&d=<dungeons>&p=<points of interest>&u=<ruins>&m=<miles>&w=<travel times>&e=<encounters> ----
   // h reads the hexes row by row, a letter each ('-' is blank) with a count when several in a row match; blanks at the
   // end are left out. r, i and a read them the same way: a letter says which of a hex's own links (see links) have a road, river or trail,
   // a to g for 1 to 7,
   // adding 1 for s, 2 for d and 4 for u. rx, ix and ax go through the exits in the order links() lists them, with x for each in use. t, d, p and u are col:row:name, joined by commas. m is the width of a hex
-  // if it is not 3 miles, and w the travel times that were changed: the code from TRAVEL and the hours, joined by commas. Old links must keep opening: a change
+  // if it is not 3 miles, and w the travel times that were changed: the code from TRAVEL and the hours, joined by commas. e is col:row:code, joined by
+  // commas: the Encounter Roller's seed codes, the newest last. Old links must keep opening: a change
   // to this format takes a new LINK_VERSION, and parseLink keeps reading the old ones.
 
   /** A letter for each of these, as a short text; `letter` gives '-' for nothing. */
@@ -731,6 +774,8 @@
     if (map.miles !== DEFAULT_MILES) parts.push(`m=${map.miles}`);
     const times = Object.keys(TRAVEL).filter((key) => map.hours[key]).map((key) => TRAVEL[key].code + map.hours[key]);
     if (times.length) parts.push(`w=${times.join(',')}`);
+    const fights = Object.entries(map.encounters).map(([key, code]) => { const [c, r] = key.split(',').map(Number); return `${c + 1}:${r + 1}:${code}`; });
+    if (fights.length) parts.push(`e=${fights.join(',')}`);
     return '#' + parts.join('&');
   }
 
@@ -768,6 +813,10 @@
         const key = Object.keys(TRAVEL).find((k) => TRAVEL[k].code === time[0]);
         if (key && isAmount(+time.slice(1), MAX_HOURS)) out = setHours(out, key, +time.slice(1));
       }
+      for (const fight of (got.e || '').split(',').filter(Boolean)) {
+        const [c, r, code] = fight.split(':');
+        if (code) out = setEncounter(out, +c - 1, +r - 1, code);
+      }
       return out;
     } catch (err) {
       return null; // (a link cut short or mistyped)
@@ -778,7 +827,7 @@
     LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, STACKS, LOOKS, PLACES, LINES, at, label, isSize, inside, create, placeAt, marked, paint, terrainsAt, lay, lift, fillBlank,
     addPlace, renamePlace, removePlace, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
     linksOf, isExit, addLines, removeLines, spotAt, spotNear, route, stepFrom, lineNear, roadPaths, riverPaths,
-    TRAVEL, DEFAULT_MILES, MAX_MILES, MAX_HOURS, hoursFor, setMiles, setHours, travel,
+    TRAVEL, DEFAULT_MILES, MAX_MILES, MAX_HOURS, hoursFor, setMiles, setHours, travel, HABITATS, habitatsOf, setEncounter, rollEncounter, parseParty,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = HexMap;
   else window.HexMap = HexMap;

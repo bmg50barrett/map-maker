@@ -71,7 +71,7 @@ test('a link holds the whole map', () => {
     }
     assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
   }
-  assert.strictEqual(M.toLink(M.create()), '#v=10&s=10x10');
+  assert.strictEqual(M.toLink(M.create()), '#v=11&s=10x10');
 });
 test('links made with version 1 keep opening', () => {
   const m = M.parseLink('#v=1&s=4x3&n=Old%20Vale&h=g2-fh4msdnw&t=2:1:Mere');
@@ -368,6 +368,44 @@ test('a journey over the biggest map is quick', () => {
   const start = Date.now();
   assert.strictEqual(M.travel(m, ['0,0', '59,59']).legs[0].way.length, 89);
   assert.ok(Date.now() - start < 1000);
+});
+
+// ---- encounters (with a stand-in for the Encounter Roller) ----
+test('every terrain has habitats, a stack those of both, a blank hex those of grassland', () => {
+  assert.deepStrictEqual(Object.keys(M.HABITATS).sort(), Object.keys(M.TERRAINS).sort());
+  const on = (t) => M.habitatsOf(M.paint(M.create(), 1, 1, t), 1, 1);
+  assert.deepStrictEqual([on(null), on('forestedHills'), on('dunes'), on('water')], [['grassland'], ['hill', 'forest'], ['hill', 'desert'], ['coastal', 'underwater']]);
+});
+test('rolling asks the roller for the hex, and rolls again when nothing fits', () => {
+  const asked = [];
+  const roller = (fits) => ({ roll: (o) => { asked.push(o); return { code: `C1.x${o.ops}`, encounter: fits(o.ops) }; } });
+  const m = M.paint(M.create(), 1, 1, 'swamp');
+  const go = (fits, random) => M.rollEncounter(roller(fits), m, 1, 1, { levels: [3, 4], difficulties: ['low', 'high'] }, random);
+  assert.strictEqual(go(() => ({ ok: true }), () => 0.5), 'C1.x');
+  assert.deepStrictEqual(asked[0], { levels: [3, 4], difficulty: 'high', area: 'certain', table: 'shapes', env: ['swamp'], habitats: true, seed: 2 ** 31, ops: '' });
+  assert.strictEqual(go((ops) => ({ ok: ops.length === 2 })), 'C1.xtt');
+  assert.strictEqual(go(() => ({ ok: true, crowded: true })), 'C1.xttttt', 'a crowd if there is nothing else');
+  assert.strictEqual(go(() => ({ ok: false })), null);
+  asked.length = 0;
+  for (let i = 0; i < 60; i++) go(() => ({ ok: true }));
+  assert.deepStrictEqual([...new Set(asked.map((o) => o.difficulty))].sort(), ['high', 'low']);
+});
+test('encounters stay with the map: links, erasing, resizing, the newest last', () => {
+  const code = 'C1.3-3-3-3.1100..f.1kvy199.tt.shapes..forest+hill.h';
+  let m = M.setEncounter(M.setEncounter(M.create(), 1, 1, code), 9, 9, 'C1.b');
+  m = M.setEncounter(m, 1, 1, code);
+  assert.deepStrictEqual(Object.keys(m.encounters), ['9,9', '1,1']);
+  assert.strictEqual(M.toLink(M.parseLink(M.toLink(m))), M.toLink(m));
+  assert.deepStrictEqual(M.parseLink(M.toLink(m)), m);
+  assert.deepStrictEqual(M.erase(m, 1, 1).encounters, { '9,9': 'C1.b' });
+  assert.deepStrictEqual(M.resize(m, 5, 5).encounters, { '1,1': code });
+  assert.strictEqual(M.setEncounter(m, 2, 2, '<b>'), m);
+  assert.strictEqual(M.setEncounter(m, 2, 2, null), m);
+  assert.deepStrictEqual(M.parseLink('#v=11&s=2x2&e=9:9:C1.a,1:1,1:2:<x>,2:2:C1.ok').encounters, { '1,1': 'C1.ok' });
+});
+test('party levels', () => {
+  assert.deepStrictEqual([M.parseParty('3, 3 4'), M.parseParty('20')], [[3, 3, 4], [20]]);
+  for (const bad of ['', '0', '21', 'x', '3,,x', '1 '.repeat(13)]) assert.strictEqual(M.parseParty(bad), null, bad);
 });
 
 console.log(failures ? `${failures} FAILURE(S)` : 'map: all checks passed');

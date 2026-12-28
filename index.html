@@ -24,7 +24,7 @@
 
   /* The columns ("blades"), as in Dungeon Drafter. The open ones stand side by side in their usual order; the folded ones stack
      in one narrow bar at the left, so folding a column gives its room to the map. */
-  .blades { display: grid; grid-template-columns: repeat(9, auto); grid-template-rows: repeat(7, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
+  .blades { display: grid; grid-template-columns: repeat(10, auto); grid-template-rows: repeat(8, max-content) minmax(0, 1fr); flex: 1; min-height: 0; overflow: auto; }
   .blade { --wide: 320px; display: flex; flex-direction: column; width: var(--wide); min-height: 0; overflow: hidden; border-left: 1px solid var(--tint); grid-row: 1 / -1; transition: width 0.22s ease; }
   .blade[data-blade='map'] { --wide: 268px; } /* (little in it, so it takes less of the map's room) */
   .blade:nth-child(1) { grid-column: 2; }
@@ -35,6 +35,7 @@
   .blade:nth-child(6) { grid-column: 7; }
   .blade:nth-child(7) { grid-column: 8; }
   .blade:nth-child(8) { grid-column: 9; }
+  .blade:nth-child(9) { grid-column: 10; }
   .blade.collapsed { grid-row: auto; grid-column: 1; width: 48px; border-left: 0; }
   .blade-head { margin: 0 16px; padding: 0; }
   .blade-toggle {
@@ -147,6 +148,32 @@
   .times label { font-size: 16px; }
   .credit { margin-top: 14px; }
 
+  /* the Encounters column */
+  .tool-row { display: flex; align-items: center; gap: 10px; }
+  .tool-row .chips { flex: 1; }
+  .chips.three { grid-template-columns: repeat(3, 1fr); }
+  .chips.three .chip-body { justify-content: center; }
+  .party { margin-top: 16px; }
+  .chip.blocked .chip-body { opacity: .55; cursor: not-allowed; }
+  .warn-mark { display: none; width: 18px; height: 18px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; }
+  .chip.blocked .chip-body .warn-mark { display: block; width: 18px; height: 18px; margin: 0 0 0 auto; }
+  .need-one { margin: 8px 0 0; font-size: 15px; font-weight: 600; color: var(--heading); }
+  .need-one::before { content: '\25C6'; margin-right: 8px; font-size: 12px; color: var(--gold); }
+  .need-one[hidden] { display: none; }
+  .roller-note { margin: 16px 0 0; }
+  .roller-note:empty { display: none; }
+  .encounters { margin: 16px 0 0; padding: 0; list-style: none; border-top: var(--stroke-section) solid var(--gold); }
+  .encounters:empty { display: none; }
+  .encounters li { padding: 10px 0 2px; border-bottom: 1px solid var(--write-in); }
+  .encounters h3 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 20px; line-height: 1.2; color: var(--heading); }
+  .encounters p { margin: 2px 0 0; }
+  .encounters ul { margin: 6px 0; padding: 0; list-style: none; }
+  .encounters ul li { padding: 0; border: 0; }
+  .encounters a { color: inherit; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .encounters small { font-size: 15px; color: var(--muted); }
+  .encounters .code { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  .encounters .code span { user-select: all; }
+
   /* the page's title row, and the notes under it */
   .title { display: flex; align-items: center; gap: 14px; }
   .chit { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 3px; font-size: 15px; color: var(--on-fill); background: var(--fill); border: 1px solid var(--gold); white-space: nowrap; }
@@ -230,6 +257,10 @@
   .poi .walls { fill: var(--gold); }
   .poi .windows { fill: var(--sheet); }
   .place text { font-family: var(--font-display); font-size: 19px; text-anchor: middle; fill: var(--ink); stroke: var(--sheet); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
+  .fight { pointer-events: none; }
+  .fight circle { fill: var(--sheet); stroke: var(--wine); stroke-width: 1.8; }
+  .fight path { fill: none; stroke: var(--heading); stroke-width: 2.4; stroke-linecap: square; }
+  .no-fights .fight { display: none; }
   .crowded .place text { font-size: 16px; }
   .cursor { fill: none; stroke: var(--wine); stroke-width: 4; pointer-events: none; visibility: hidden; }
   .cursor.on, svg:focus-visible .cursor { visibility: visible; }
@@ -389,6 +420,26 @@
           <p class="hint credit">Travel times are based on Hexploration by Mystic Arts.</p>
         </div>
       </section>
+      <section class="blade" id="blade-encounters" data-blade="encounters">
+        <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-encounters-body">
+          <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v4l-9 9-4-4 9-9z"/><path d="M5 12l7 7M7.5 16.5L4 20"/></svg>
+          <span class="blade-title">Encounters</span>
+          <svg class="blade-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button></h2>
+        <div class="blade-body" id="blade-encounters-body">
+          <div class="tool-row"><div class="chips wide" id="encounterChips"></div><button type="button" class="info" aria-controls="encounterTip" aria-expanded="false" aria-label="About Roll an encounter">i</button></div>
+          <label class="field party" for="party"><span>Party levels<button type="button" class="info" aria-controls="partyTip" aria-expanded="false" aria-label="About Party levels">i</button></span>
+            <input type="text" id="party" value="3, 3, 3, 3" autocomplete="off" aria-describedby="partyTip partyError"></label>
+          <p class="error" id="partyError" role="alert"></p>
+          <fieldset class="field chip-group" aria-describedby="difficultyTip">
+            <legend><span>Difficulty<button type="button" class="info" aria-controls="difficultyTip" aria-expanded="false" aria-label="About Difficulty">i</button></span> <span class="legend-links"><button type="button" class="link-btn" id="difficultyAll">All</button> <button type="button" class="link-btn" id="difficultyNone">None</button></span></legend>
+            <div class="chips three" id="difficulties"></div>
+            <p class="need-one" id="needDifficulty" hidden>At least 1 difficulty must be selected.</p>
+          </fieldset>
+          <p class="hint roller-note" id="rollerNote" role="status"></p>
+          <ul class="encounters" id="encounterList"></ul>
+        </div>
+      </section>
       <section class="blade" id="blade-town" data-blade="town">
         <h2 class="blade-head"><button type="button" class="blade-toggle" aria-expanded="true" aria-controls="blade-town-body">
           <svg class="blade-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V11l9-8 9 8v10z"/><path d="M10 21v-6h4v6"/></svg>
@@ -452,6 +503,12 @@
             <span class="track" aria-hidden="true"><span class="thumb"></span></span>
             <span class="switch-state" id="showHoursState" aria-hidden="true">On</span>
           </label>
+          <label class="switch" for="showFights">
+            <span class="switch-title">Encounters<button type="button" class="info" aria-controls="showFightsTip" aria-expanded="false" aria-label="About Encounters">i</button></span>
+            <input type="checkbox" id="showFights" role="switch" aria-describedby="showFightsTip" checked>
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-state" id="showFightsState" aria-hidden="true">On</span>
+          </label>
         </div>
       </section>
     </div>
@@ -466,7 +523,11 @@
     <p class="info-tip" id="hoursTip" role="tooltip">On foot. A trail takes half the hours of its terrain. Blank hexes count as grassland. The times are kept with the map and in its link.</p>
     <p class="info-tip" id="showIdsTip" role="tooltip">The number at the top of each hex: its column, then its row. Numbers are hidden while the hexes are too small to read them; zoom in to see them.</p>
     <p class="info-tip" id="showHoursTip" role="tooltip">The hours it takes to enter each hex on foot, in parentheses, without a road or trail. Water has none. Change the hours in the Measure column.</p>
-    <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its roads and trails, and the rivers along its sides. <b>Roads</b>, <b>Trails</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
+    <p class="info-tip" id="showFightsTip" role="tooltip">A small sword on each hex that has an encounter. Turn it off before you show or print the map for your players. A share link still holds the encounters.</p>
+    <p class="info-tip" id="partyTip" role="tooltip">One level per character, like 3, 3, 4 (up to 12).</p>
+    <p class="info-tip" id="difficultyTip" role="tooltip">Each encounter picks one of the difficulties that are on.</p>
+    <p class="info-tip" id="encounterTip" role="tooltip">Click a hex to roll an encounter for it in the Encounter Roller, from creatures that live in its terrain. Click it again for a new one. Encounters are kept with the map and in its link.</p>
+    <p class="info-tip" id="eraseTip" role="tooltip"><b>Whole hex</b> clears a hex of its terrain, its marker, its encounter, its roads and trails, and the rivers along its sides. <b>Roads</b>, <b>Trails</b> and <b>Rivers</b> take away only the stretch you click, or all that you drag over.</p>
   </aside>
 
   <main class="stage">
@@ -569,6 +630,9 @@ const lineIcon = (k, dashed) => `<polygon class="cell" points="${POINTS}"${dashe
 $('pointerChips').innerHTML = chip('pointer', 'Pointer', '<path class="arrow" d="M-16-34v58l14-13 10 23 11-5-10-22h19z"/>');
 $('featureChips').innerHTML = Object.entries(HexMap.LINES).map(([k, l]) => chip(k, l.label, lineIcon(k))).join('');
 $('measureChips').innerHTML = chip('measure', 'Measure a journey', '<path class="ruler" d="M-38 22L22-38 38-22-22 38z"/><path class="ruler" d="M-26 10l9 9M-14-2l14 14M-2-14l9 9M10-26l14 14"/>');
+const SWORD = '<path d="M20 4v4l-9 9-4-4 9-9z"/><path d="M5 12l7 7M7.5 16.5L4 20"/>';
+$('encounterChips').innerHTML = chip('encounter', 'Roll an encounter', `<g class="ruler" transform="translate(-42 -42) scale(3.5)" style="stroke-width:1.6">${SWORD}</g>`)
+  .replace('</span></label>', '<svg class="warn-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2zM12 10v5M12 18v.01"/></svg></span></label>');
 $('times').innerHTML = Object.entries(HexMap.TRAVEL).map(([k, t]) => `<label for="hours-${k}">${esc(t.label)}</label><input type="number" id="hours-${k}" data-key="${k}" min="0.5" max="${HexMap.MAX_HOURS}" step="0.5" inputmode="decimal" aria-describedby="hoursError">`).join('');
 $('eraseChips').innerHTML = chip('erase', 'Whole hex', `<polygon class="cell" points="${POINTS}" stroke-dasharray="9 7"/>`)
   + chip('erase-road', 'Roads', lineIcon('road', true)) + chip('erase-trail', 'Trails', lineIcon('trail', true)) + chip('erase-river', 'Rivers', lineIcon('river', true));
@@ -586,6 +650,7 @@ function toolChanged() {
   fillState();
   aim = null; from = null; drawAim();
   if (brush() !== 'measure') stopTrip();
+  if (brush() === 'encounter') loadRoller().catch(() => {});
   drawTrip();
   svg.classList.toggle('pointing', brush() === 'pointer');
 }
@@ -622,6 +687,7 @@ function changeSize() {
   const lost = [
     ...count(Object.keys(before.terrain).length - Object.keys(map.terrain).length, 'marked hex', 'marked hexes'),
     ...Object.values(HexMap.LINES).flatMap(l => count(Object.keys(before[l.field]).filter(key => !map[l.field][key]).length, l.one, l.many)),
+    ...count(Object.keys(before.encounters).length - Object.keys(map.encounters).length, 'encounter', 'encounters'),
     ...Object.entries(HexMap.PLACES).flatMap(([k, p]) => count(placesOf(before, k).length - placesOf(map, k).length, p.one, p.many)),
   ];
   if (lost.length) say(`The smaller map cut off ${lost.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Undo brings back what was cut.`);
@@ -680,6 +746,109 @@ document.addEventListener('change', e => { if (e.target.name === 'travel') drawT
 $('clearTrip').onclick = () => { trip = { stops: [], open: false }; drawTrip(); };
 $('lastStop').onclick = () => { trip.stops.pop(); trip.open = trip.stops.length > 0 && brush() === 'measure'; if (!trip.open && trip.stops.length < 2) trip.stops = []; drawTrip(); };
 
+// ---------- encounters ----------
+// The Encounter Roller rolls them: its headless build is loaded from its own site when it is first needed. The map keeps each
+// one's seed code, which the roller turns back into the same encounter.
+const ROLLER_FROM = [...(location.protocol === 'file:' ? ['../duckweeds-encounter-roller/dist/encounters.js'] : []), 'https://encounter.duckweed.dev/dist/encounters.js'];
+const isRoller = E => !!E && typeof E.roll === 'function';
+let rollerComing = null; // a promise of the roller while it loads and once it is here
+function loadRoller() {
+  const from = src => new Promise((done, fail) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.onload = () => (isRoller(window.Encounters) ? done(window.Encounters) : fail());
+    el.onerror = () => { el.remove(); fail(); };
+    document.head.append(el);
+  });
+  if (!rollerComing) {
+    rollerComing = ROLLER_FROM.reduce((last, src) => last.catch(() => from(src)), Promise.reject());
+    rollerComing.then(() => renderEncounters(), () => { rollerComing = null; renderEncounters(true); });
+  }
+  return rollerComing;
+}
+
+const PARTY_KEY = 'mapMaker.partyLevels', DIFFICULTY_KEY = 'mapMaker.difficulties'; // (kept on this device, like the other tools' settings)
+const DIFFICULTIES = { low: 'Low', moderate: 'Moderate', high: 'High' };
+$('difficulties').innerHTML = Object.entries(DIFFICULTIES).map(([k, label]) => `<label class="chip"><input type="checkbox" value="${k}" checked><span class="chip-body">${label}</span></label>`).join('');
+const difficultyBoxes = [...$('difficulties').querySelectorAll('input')];
+try {
+  const party = HexMap.parseParty(localStorage.getItem(PARTY_KEY)), kept = JSON.parse(localStorage.getItem(DIFFICULTY_KEY));
+  if (party) $('party').value = party.join(', ');
+  if (Array.isArray(kept) && kept.length) for (const box of difficultyBoxes) box.checked = kept.includes(box.value);
+} catch (err) { /* as on a first visit */ }
+const difficultiesOn = () => difficultyBoxes.filter(box => box.checked).map(box => box.value);
+/** What keeps an encounter from being rolled, in words, or ''. */
+const notReady = () => (!HexMap.parseParty($('party').value) ? 'The party levels in Encounters are not valid.' : !difficultiesOn().length ? 'No difficulties are selected in Encounters.' : '');
+function encounterSettings() {
+  const party = HexMap.parseParty($('party').value), on = difficultiesOn();
+  if (party) $('party').value = party.join(', ');
+  $('party').setAttribute('aria-invalid', String(!party));
+  $('partyError').textContent = party ? '' : 'Use 1 to 12 levels, each from 1 to 20.';
+  $('needDifficulty').hidden = on.length > 0;
+  const tool = $('encounterChips').querySelector('.chip');
+  tool.classList.toggle('blocked', !!notReady()); tool.title = notReady();
+  for (const el of $('encounterList').querySelectorAll('.reroll')) { el.disabled = !!notReady(); el.title = notReady(); }
+  try {
+    if (party) localStorage.setItem(PARTY_KEY, party.join(', '));
+    if (on.length) localStorage.setItem(DIFFICULTY_KEY, JSON.stringify(on));
+  } catch (err) { /* storage can be blocked */ }
+}
+$('party').addEventListener('change', encounterSettings);
+$('party').addEventListener('keydown', e => { if (e.key === 'Enter') $('party').blur(); });
+$('difficulties').addEventListener('change', encounterSettings);
+for (const [id, on] of [['difficultyAll', true], ['difficultyNone', false]]) $(id).onclick = () => { for (const box of difficultyBoxes) box.checked = on; encounterSettings(); };
+
+/** Roll an encounter for a hex, in place of the one it has. */
+async function rollFor({ col, row }) {
+  if (notReady()) { $('status').textContent = notReady(); return; }
+  const ask = { levels: HexMap.parseParty($('party').value), difficulties: difficultiesOn() };
+  let E;
+  try { E = await loadRoller(); } catch (err) { return; } // (the column says so)
+  if (!HexMap.inside(map, col, row)) return;
+  const code = HexMap.rollEncounter(E, map, col, row, ask);
+  if (!code) { say(`The Encounter Roller found nothing that fits hex ${HexMap.label(col, row)}. Click it to try again.`); return; }
+  commit(HexMap.setEncounter(map, col, row, code));
+  $('blade-encounters-body').scrollTop = 0; // (the newest is first)
+  $('status').textContent = `Hex ${HexMap.label(col, row)}: ${E.roll(code).summary}`;
+}
+const encounterCard = (E, key, code) => {
+  const [col, row] = key.split(',').map(Number), no = HexMap.label(col, row), place = HexMap.placeAt(map, col, row);
+  let r = null;
+  try { r = E.roll(code); } catch (err) { /* a code this roller cannot read */ }
+  const e = r && r.encounter;
+  const safe = url => (/^https:\/\//.test(url) ? url : '');
+  const word = k => k[0].toUpperCase() + k.slice(1);
+  const body = !e ? '<p>The Encounter Roller could not read this encounter.</p>'
+    : `<p><b>${esc(e.theme ? e.theme.name : r.type.name)}</b></p><ul>${e.groups.map(({ count: n, monster: m }) => `<li>${n}\u00d7 ${safe(m.url) ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.name)}</a>` : esc(m.name)} <small>CR ${esc(m.cr)}, ${esc(m.source)}</small></li>`).join('')}</ul>`
+      + `<p>${e.total.toLocaleString('en-US')} XP, ${esc(e.difficulty)}</p><p><small>Habitat: ${esc(r.settings.envs.map(word).join(', ') || 'Any')}</small></p>${r.spot ? `<p><small>${esc(r.spot.name)}</small></p>` : ''}`;
+  return `<li data-col="${col}" data-row="${row}"><h3>${place ? `${esc(place.name)}, ` : ''}Hex ${no}</h3>${body}<p class="code">Seed: <span>${esc(code)}</span></p>`
+    + `<button type="button" class="link-btn reroll" aria-label="Reroll the encounter in hex ${no}">Reroll</button> <button type="button" class="link-btn remove" aria-label="Remove the encounter in hex ${no}">Remove</button></li>`;
+};
+let shownEncounters = ''; // what the list was last drawn from
+function renderEncounters(failed = false) {
+  const list = Object.entries(map.encounters).reverse(), E = isRoller(window.Encounters) ? window.Encounters : null;
+  if (list.length && !E && !failed) loadRoller().catch(() => {});
+  const note = E ? (list.length ? '' : 'No encounters yet. Choose Roll an encounter, then click a hex.')
+    : failed ? 'The Encounter Roller could not be reached. <button type="button" class="link-btn" id="tryRoller">Try again</button>' : list.length ? 'Loading the Encounter Roller.' : 'No encounters yet. Choose Roll an encounter, then click a hex.';
+  if ($('rollerNote').innerHTML !== note) $('rollerNote').innerHTML = note;
+  const from = JSON.stringify([!!E, list, list.map(([key]) => (map.places.find(p => HexMap.at(p.col, p.row) === key) || {}).name)]);
+  if (from !== shownEncounters) { shownEncounters = from; $('encounterList').innerHTML = E ? list.map(([key, code]) => encounterCard(E, key, code)).join('') : ''; }
+  encounterSettings();
+}
+$('rollerNote').addEventListener('click', e => { if (e.target.id === 'tryRoller') { loadRoller().catch(() => {}); renderEncounters(); } });
+$('encounterList').addEventListener('click', e => {
+  if (!e.target.matches('.reroll, .remove')) return;
+  const h = placeRow(e.target);
+  if (e.target.matches('.remove')) commit(HexMap.setEncounter(map, ...h, null)); else rollFor({ col: h[0], row: h[1] });
+});
+/** The small swords on the hexes that have an encounter. */
+function drawFights() {
+  $('fightLayer').innerHTML = Object.keys(map.encounters).map(key => {
+    const p = HexMap.center(...key.split(',').map(Number), R);
+    return `<g class="fight" transform="translate(${p.x - 35} ${p.y.toFixed(2)})"><circle r="9.5"/><g transform="translate(-6 -6) scale(.5)">${SWORD}</g></g>`;
+  }).join('');
+}
+
 /** A field for a number that is part of the map: `set` gives the map with it, and throws a RangeError for a number that will not do. */
 function numberField(el, error, set) {
   el.addEventListener('change', () => {
@@ -721,7 +890,7 @@ function rename(col, row, name) {
   const li = document.querySelector(`.places li[data-col="${col}"][data-row="${row}"]`);
   li.querySelector('input').value = place.name; // (an empty name goes back to what it was)
   li.querySelector('button').setAttribute('aria-label', `Remove ${place.name}`);
-  if (next !== map) { past.push(map); future = []; map = next; say(''); save(); buttons(); drawTrip(); }
+  if (next !== map) { past.push(map); future = []; map = next; say(''); save(); buttons(); drawTrip(); renderEncounters(); }
   drawPlaces();
   if ($('status').textContent) $('status').textContent = describe(cursor);
 }
@@ -803,6 +972,7 @@ keepSwitch('nameNext', 'mapMaker.nameAfterPlacing', !matchMedia('(pointer: coars
 // What the map shows on its hexes.
 keepSwitch('showIds', 'mapMaker.showNumbers', true, showOnHexes);
 keepSwitch('showHours', 'mapMaker.showTravelTimes', true, showOnHexes);
+keepSwitch('showFights', 'mapMaker.showEncounters', true, showOnHexes);
 
 // ---------- the columns: each folds to a tab at the left, only by hand, and what was chosen is remembered ----------
 const BLADES_KEY = 'mapMaker.columns'; // { column: true (opened by hand) or false (folded by hand) }
@@ -836,7 +1006,7 @@ const shrunk = { art: 'translate(0 6) scale(.86)', pic: 'translate(0 5.5) scale(
 const shrink = kind => (crowded ? ` transform="${shrunk[kind]}"` : '');
 function showOnHexes() {
   const ids = $('showIds').checked, hours = $('showHours').checked;
-  svg.classList.toggle('no-ids', !ids); svg.classList.toggle('no-hours', !hours);
+  svg.classList.toggle('no-ids', !ids); svg.classList.toggle('no-hours', !hours); svg.classList.toggle('no-fights', !$('showFights').checked);
   const now = ids && hours && !svg.classList.contains('small-hexes');
   if (now !== crowded) {
     crowded = now;
@@ -867,10 +1037,10 @@ function draw() {
     numbers += `<g transform="translate(${p.x} ${p.y.toFixed(2)})"><text class="no">${HexMap.label(c, r)}</text><text class="hours" id="t${c}-${r}" style="${hoursEdge(c, r)}">${hoursText(c, r)}</text></g>`;
   }
   svg.setAttribute('viewBox', `${-PAD} ${-PAD} ${size.width + 2 * PAD} ${(size.height + 2 * PAD).toFixed(2)}`);
-  svg.innerHTML = `<g>${cells}</g><g class="lines" id="lineLayer"></g><g class="numbers">${numbers}</g><polygon class="cursor" points="${POINTS}"/><g class="lines aim" id="tripLayer"></g><g class="lines aim" id="aimLayer"></g><g id="placeLayer"></g>`;
+  svg.innerHTML = `<g>${cells}</g><g class="lines" id="lineLayer"></g><g class="numbers">${numbers}</g><polygon class="cursor" points="${POINTS}"/><g class="lines aim" id="tripLayer"></g><g class="lines aim" id="aimLayer"></g><g id="fightLayer"></g><g id="placeLayer"></g>`;
   cursor = { col: Math.min(cursor.col, map.cols - 1), row: Math.min(cursor.row, map.rows - 1) };
   if (naming && !HexMap.placeAt(map, naming.col, naming.row)) stopNaming(false); // (its map was replaced)
-  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); ahead = null; drawTrip(); drawPlaces(); fit(); showOnHexes();
+  held = null; moveCursor(cursor); aim = null; from = null; drawAim(); drawLines(); ahead = null; drawTrip(); drawFights(); drawPlaces(); fit(); showOnHexes();
 }
 // A river's mouth, flowing to the right from 0,0: it widens, and its color and banks fade away into the water.
 const fade = (id, color, to) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${to}" y1="0" y2="0"><stop style="stop-color:var(${color})"/><stop offset="1" style="stop-color:var(${color});stop-opacity:0"/></linearGradient>`;
@@ -978,14 +1148,14 @@ function render() {
   $('cols').value = map.cols; $('rows').value = map.rows; $('sizeError').textContent = '';
   for (const id of ['cols', 'rows']) $(id).removeAttribute('aria-invalid');
   svg.setAttribute('aria-label', `Hex map, ${map.cols} columns by ${map.rows} rows. Arrow keys move, Enter marks the hex.`);
-  showTimes(); renderPlaces(); draw(); buttons();
+  showTimes(); renderPlaces(); renderEncounters(); draw(); buttons();
 }
 
 // ---------- marking hexes: click, drag with a mouse, or the arrow keys and Enter ----------
 function describe({ col, row }) {
   const t = map.terrain[HexMap.at(col, row)], place = HexMap.placeAt(map, col, row);
   const has = kind => HexMap.linksOf(map, col, row, kind).some(key => map[HexMap.LINES[kind].field][key]);
-  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.LOOKS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('trail') ? ', trail' : ''}${has('river') ? ', river' : ''}`;
+  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.LOOKS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('trail') ? ', trail' : ''}${has('river') ? ', river' : ''}${map.encounters[HexMap.at(col, row)] ? ', encounter' : ''}`;
 }
 function moveCursor(h) {
   cursor = h;
@@ -1006,6 +1176,7 @@ function mark({ col, row }) {
   if (map === before) return;
   drawHex(col, row);
   if (map.places !== before.places) drawPlaces();
+  if (map.encounters !== before.encounters) drawFights();
   const wet = m => m.terrain[HexMap.at(col, row)] === 'water';
   if (Object.values(HexMap.LINES).some(({ field }) => map[field] !== before[field]) || wet(map) !== wet(before)) drawLines(); // (rivers flow into water)
 }
@@ -1094,7 +1265,7 @@ function wireMap() {
     if (typing) typing.blur();
     dragged = false;
     if (leaving) return;
-    if (e.pointerType !== 'mouse' || e.button !== 0 || isPlace(brush()) || brush() === 'measure') return;
+    if (e.pointerType !== 'mouse' || e.button !== 0 || isPlace(brush()) || brush() === 'measure' || brush() === 'encounter') return;
     const p = point(e);
     const b = brush(), h = under(p);
     if (b === 'pointer') { // drag a zoomed map around
@@ -1159,6 +1330,7 @@ function wireMap() {
     }
     if (rubs(b) && e.pointerType !== 'mouse') { const before = map; rub(rubs(b), p); commit(map, before); }
     if (h && b === 'measure') { moveCursor(h); clickStop(h); return; }
+    if (h && b === 'encounter') { moveCursor(h); rollFor(h); return; }
     if (!h || (e.pointerType === 'mouse' && !isPlace(b) && b !== 'pointer')) return;
     moveCursor(h);
     if (b === 'pointer') { if (HexMap.placeAt(map, h.col, h.row)) startNaming(h.col, h.row); }
@@ -1193,6 +1365,7 @@ function wireMap() {
       if (b === 'pointer') { if (HexMap.placeAt(map, cursor.col, cursor.row)) startNaming(cursor.col, cursor.row); }
       else if (isPlace(b)) placeMarker(cursor);
       else if (b === 'measure') clickStop(cursor);
+      else if (b === 'encounter') { rollFor(cursor); e.preventDefault(); return; }
       else if (lineOf(b)) { if (corner()) clickSpot(b, corner()); }
       else if (rubs(b)) commit(HexMap.removeLines(map, rubs(b), HexMap.linksOf(map, cursor.col, cursor.row, rubs(b))));
       else if (!lift(cursor)) { const before = map; mark(cursor); commit(map, before); }
