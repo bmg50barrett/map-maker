@@ -646,7 +646,9 @@ function fillState() {
   $('fill').disabled = !isTerrain(b) || Object.keys(map.terrain).length >= map.cols * map.rows;
 }
 document.addEventListener('change', e => { if (e.target.name === 'brush') toolChanged(); });
+let tool = 'pointer'; // the tool in hand
 function toolChanged() {
+  tool = brush();
   fillState();
   aim = null; from = null; drawAim();
   if (brush() !== 'measure') stopTrip();
@@ -654,11 +656,20 @@ function toolChanged() {
   drawTrip();
   svg.classList.toggle('pointing', brush() === 'pointer');
 }
+function putDown() {
+  document.querySelector('input[name="brush"][value="pointer"]').checked = true;
+  toolChanged();
+}
+// So does a click on the button of a tool that has a column of its own, while it is in hand. (A click that takes it up comes before its change event.)
+for (const id of ['measureChips', 'encounterChips']) {
+  const again = e => e.target.name === 'brush' && e.target.value === tool;
+  $(id).addEventListener('click', e => { if (again(e)) putDown(); });
+  $(id).addEventListener('keydown', e => { if (e.key === ' ' && again(e)) { e.preventDefault(); putDown(); } }); // (Space on a radio button that is on makes no click)
+}
 /** Escape puts the tool down: back to the Pointer. (In a field, or with a tip open, it does its own job there first.) */
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || stroke || e.target.matches('input[type=text], input[type=number]') || brush() === 'pointer') return;
-  document.querySelector('input[name="brush"][value="pointer"]').checked = true;
-  toolChanged();
+  putDown();
 });
 $('fill').onclick = () => commit(HexMap.fillBlank(map, brush()));
 
