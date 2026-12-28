@@ -376,6 +376,17 @@ test('every terrain has habitats, a stack those of both, a blank hex those of gr
   const on = (t) => M.habitatsOf(M.paint(M.create(), 1, 1, t), 1, 1);
   assert.deepStrictEqual([on(null), on('forestedHills'), on('dunes'), on('water')], [['grassland'], ['hill', 'forest'], ['hill', 'desert'], ['coastal', 'underwater']]);
 });
+test('water with water on every side is not coastal', () => {
+  const sea = M.fillBlank(M.create(5, 5), 'water');
+  const [open, shore] = [['underwater'], ['coastal', 'underwater']];
+  for (const [c, r] of [[2, 2], [0, 0], [4, 3]]) assert.deepStrictEqual(M.habitatsOf(sea, c, r), open, 'past the edge does not count');
+  for (const land of ['desert', null]) {
+    const m = M.paint(sea, 2, 2, land);
+    const beside = [];
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 5; r++) if (m.terrain[M.at(c, r)] === 'water' && M.habitatsOf(m, c, r).length === 2) { assert.deepStrictEqual(M.habitatsOf(m, c, r), shore); beside.push(M.at(c, r)); }
+    assert.deepStrictEqual(beside.sort(), ['1,1', '1,2', '2,1', '2,3', '3,1', '3,2'], 'the six round the land');
+  }
+});
 test('rolling asks the roller for the hex, and rolls again when nothing fits', () => {
   const asked = [];
   const roller = (fits) => ({ roll: (o) => { asked.push(o); return { code: `C1.x${o.ops}`, encounter: fits(o.ops) }; } });

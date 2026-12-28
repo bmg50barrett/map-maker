@@ -119,7 +119,7 @@
     }).map(([key, [hours, ride = false]]) => [key, { label: LOOKS[key].label, code: LOOKS[key].code, hours, ride }])),
   };
   // Where the creatures of an encounter live, by terrain: habitats of the Encounter Roller, which picks from any of them. A stack
-  // has those of both its terrains, and a blank hex goes by grassland, as it does for travel.
+  // has those of both its terrains, and a blank hex goes by grassland, as it does for travel. Open water is not coastal (see habitatsOf).
   const HABITATS = {
     grassland: ['grassland'], farmland: ['grassland'], lightForest: ['forest'], forest: ['forest'], jungle: ['forest'], hills: ['hill'],
     mountains: ['mountain'], swamp: ['swamp'], desert: ['desert'], badlands: ['desert', 'hill'], snow: ['arctic'], water: ['coastal', 'underwater'],
@@ -215,7 +215,14 @@
     if (code) next[key] = code;
     return { ...map, encounters: next };
   }
-  const habitatsOf = (map, col, row) => { const list = terrainsAt(map, col, row); return [...new Set((list.length ? list : ['grassland']).flatMap((t) => HABITATS[t]))]; };
+  /** The habitats of a hex. Water is coastal only beside land: with water on every side it is open water. Past the map's edge
+      nothing is known, so only the neighbors on the map count, and a blank one is land. */
+  function habitatsOf(map, col, row) {
+    const list = terrainsAt(map, col, row);
+    const all = [...new Set((list.length ? list : ['grassland']).flatMap((t) => HABITATS[t]))];
+    const shore = () => links(map).nodes.road[at(col, row)].some((l) => !isExit(l.to) && map.terrain[l.to] !== 'water');
+    return list.includes('water') && !shore() ? all.filter((h) => h !== 'coastal') : all;
+  }
   /**
    * Have the Encounter Roller roll one encounter for a hex, by its habitats, and give its seed code (E.roll(code) shows it), or null
    * when nothing fits. It is one of the `difficulties` (low, moderate, high), at random, from the roller's Random encounter
