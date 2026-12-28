@@ -393,7 +393,7 @@ test('rolling asks the roller for the hex, and rolls again when nothing fits', (
   const m = M.paint(M.create(), 1, 1, 'swamp');
   const go = (fits, random) => M.rollEncounter(roller(fits), m, 1, 1, { levels: [3, 4], difficulties: ['low', 'high'] }, random);
   assert.strictEqual(go(() => ({ ok: true }), () => 0.5), 'C1.x');
-  assert.deepStrictEqual(asked[0], { levels: [3, 4], difficulty: 'high', area: 'certain', table: 'shapes', env: ['swamp'], habitats: true, seed: 2 ** 31, ops: '' });
+  assert.deepStrictEqual(asked[0], { levels: [3, 4], difficulty: 'high', area: 'certain', table: 'shapes', env: ['swamp'], habitats: 2, seed: 2 ** 31, ops: '' });
   assert.strictEqual(go((ops) => ({ ok: ops.length === 2 })), 'C1.xtt');
   assert.strictEqual(go(() => ({ ok: true, crowded: true })), 'C1.xttttt', 'a crowd if there is nothing else');
   assert.strictEqual(go(() => ({ ok: false })), null);
