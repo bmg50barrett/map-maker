@@ -230,7 +230,7 @@
    * reroll, which is part of the code.
    */
   function rollEncounter(E, map, col, row, { levels, difficulties }, random = Math.random) {
-    const ask = { levels, difficulty: difficulties[Math.floor(random() * difficulties.length)], area: 'certain', table: 'shapes', env: habitatsOf(map, col, row), habitats: true, seed: Math.floor(random() * 2 ** 32) };
+    const ask = { levels, difficulty: difficulties[Math.floor(random() * difficulties.length)], area: 'certain', table: 'shapes', env: habitatsOf(map, col, row), habitats: 3, seed: Math.floor(random() * 2 ** 32) };
     let got = null;
     for (let ops = ''; ops.length <= 5; ops += 't') {
       const r = E.roll({ ...ask, ops });
