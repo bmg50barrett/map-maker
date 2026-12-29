@@ -160,6 +160,19 @@
   .need-one { margin: 8px 0 0; font-size: 15px; font-weight: 600; color: var(--heading); }
   .need-one::before { content: '\25C6'; margin-right: 8px; font-size: 12px; color: var(--gold); }
   .need-one[hidden] { display: none; }
+  /* the source books: a long list, so it is folded to start (as in Dungeon Drafter) */
+  details.sources { margin-top: 16px; border-top: 1px solid var(--tint); border-bottom: 1px solid var(--tint); }
+  .sources summary { display: flex; align-items: center; gap: 10px; min-height: var(--tap); font-weight: 600; list-style: none; cursor: pointer; }
+  .sources summary::-webkit-details-marker { display: none; }
+  .sources summary::before { content: '\25B8'; content: '\25B8' / ''; font-size: 13px; color: var(--gold); }
+  .sources[open] > summary::before { transform: rotate(90deg); }
+  .sources summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .sources .legend-links { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  .sources .chips { grid-template-columns: 1fr; padding-bottom: 12px; }
+  .sources .chip-body { justify-content: flex-start; }
+  .sources .chip-body small { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--muted); }
+  .sources .optional { font-weight: 400; font-style: italic; color: var(--muted); }
+  .encounters .stale { margin: 4px 0; font-weight: 600; color: var(--alert); }
   .roller-note { margin: 16px 0 0; }
   .roller-note:empty { display: none; }
   .encounters { margin: 16px 0 0; padding: 0; list-style: none; border-top: var(--stroke-section) solid var(--gold); }
@@ -260,6 +273,10 @@
   .fight { pointer-events: none; }
   .fight circle { fill: var(--sheet); stroke: var(--wine); stroke-width: 1.8; }
   .fight path { fill: none; stroke: var(--heading); stroke-width: 2.4; stroke-linecap: square; }
+  .fight.stale circle { stroke: var(--alert); stroke-dasharray: 4 3; }
+  .fight.stale .sword { opacity: 0.45; }
+  .fight text { display: none; }
+  .fight.stale text { display: block; font-family: var(--font-text); font-size: 20px; font-weight: 700; text-anchor: middle; fill: var(--alert); stroke: var(--sheet); stroke-width: 4; paint-order: stroke; }
   .no-fights .fight { display: none; }
   .crowded .place text { font-size: 16px; }
   .cursor { fill: none; stroke: var(--wine); stroke-width: 4; pointer-events: none; visibility: hidden; }
@@ -436,6 +453,12 @@
             <div class="chips three" id="difficulties"></div>
             <p class="need-one" id="needDifficulty" hidden>At least 1 difficulty must be selected.</p>
           </fieldset>
+          <details class="sources" id="sources">
+            <summary>Sources <span class="optional" id="sourceCount"></span></summary>
+            <div class="legend-links" id="sourceLinks" hidden><button type="button" class="link-btn" data-books="all">All</button><button type="button" class="link-btn" data-books="none">None</button><button type="button" class="link-btn" data-books="default">Default</button><button type="button" class="link-btn" data-books="5e">5e</button><button type="button" class="link-btn" data-books="5.5e">5.5e</button></div>
+            <div class="chips" id="books"></div>
+          </details>
+          <p class="need-one" id="needSource" hidden>At least 1 source must be selected.</p>
           <p class="hint roller-note" id="rollerNote" role="status"></p>
           <ul class="encounters" id="encounterList"></ul>
         </div>
@@ -523,7 +546,7 @@
     <p class="info-tip" id="hoursTip" role="tooltip">On foot. A trail takes half the hours of its terrain. Blank hexes count as grassland. The times are kept with the map and in its link.</p>
     <p class="info-tip" id="showIdsTip" role="tooltip">The number at the top of each hex: its column, then its row. Numbers are hidden while the hexes are too small to read them; zoom in to see them.</p>
     <p class="info-tip" id="showHoursTip" role="tooltip">The hours it takes to enter each hex on foot, in parentheses, without a road or trail. Water has none. Change the hours in the Measure column.</p>
-    <p class="info-tip" id="showFightsTip" role="tooltip">A small sword on each hex that has an encounter. Turn it off before you show or print the map for your players. A share link still holds the encounters.</p>
+    <p class="info-tip" id="showFightsTip" role="tooltip">A small sword on each hex that has an encounter. A dashed ring with a <b>!</b> means the terrain has changed since it was rolled. Turn it off before you show or print the map for your players. A share link still holds the encounters.</p>
     <p class="info-tip" id="partyTip" role="tooltip">One level per character, like 3, 3, 4 (up to 12).</p>
     <p class="info-tip" id="difficultyTip" role="tooltip">Each encounter picks one of the difficulties that are on.</p>
     <p class="info-tip" id="encounterTip" role="tooltip">Click a hex to roll an encounter for it in the Encounter Roller, from creatures that live in its terrain. Click it again for a new one. Encounters are kept with the map and in its link.</p>
@@ -778,7 +801,7 @@ function loadRoller() {
   return rollerComing;
 }
 
-const PARTY_KEY = 'mapMaker.partyLevels', DIFFICULTY_KEY = 'mapMaker.difficulties'; // (kept on this device, like the other tools' settings)
+const PARTY_KEY = 'mapMaker.partyLevels', DIFFICULTY_KEY = 'mapMaker.difficulties', SOURCES_KEY = 'mapMaker.sources'; // (kept on this device, like the other tools' settings)
 const DIFFICULTIES = { low: 'Low', moderate: 'Moderate', high: 'High' };
 $('difficulties').innerHTML = Object.entries(DIFFICULTIES).map(([k, label]) => `<label class="chip"><input type="checkbox" value="${k}" checked><span class="chip-body">${label}</span></label>`).join('');
 const difficultyBoxes = [...$('difficulties').querySelectorAll('input')];
@@ -787,15 +810,57 @@ try {
   if (party) $('party').value = party.join(', ');
   if (Array.isArray(kept) && kept.length) for (const box of difficultyBoxes) box.checked = kept.includes(box.value);
 } catch (err) { /* as on a first visit */ }
+// The source books the creatures come from: the roller's own list, so it is filled in once the roller is here (opening Sources
+// asks for it). `sources` holds the books that are on, by the roller's keys, or null for the ones the roller starts with.
+let sources = null;
+try {
+  const kept = JSON.parse(localStorage.getItem(SOURCES_KEY));
+  if (Array.isArray(kept) && kept.length && kept.every(k => typeof k === 'string')) sources = kept;
+} catch (err) { /* as on a first visit */ }
+/** The roller's books that have creatures: { key, name, count, usual, edition }. */
+function bookList(E) {
+  const counts = {};
+  for (const m of E.catalog || []) counts[m.book] = (counts[m.book] || 0) + 1;
+  return (E.BOOKS || []).filter(([key]) => counts[key]).map(([key, name, usual]) => ({ key, name, usual: !!usual, count: counts[key], edition: (/\((5(?:\.5)?e)\)$/.exec(name) || [])[1] }));
+}
+function renderSources(E) {
+  const books = bookList(E);
+  if (sources && sources.length && !books.some(b => sources.includes(b.key))) sources = null; // (none of them is a book the roller has now)
+  const on = b => (sources ? sources.includes(b.key) : b.usual);
+  $('sourceLinks').hidden = !books.length;
+  $('sourceCount').textContent = `(${books.filter(on).length} of ${books.length})`;
+  if ($('books').children.length !== books.length) {
+    $('books').innerHTML = books.map(b => `<label class="chip"><input type="checkbox" value="${esc(b.key)}"><span class="chip-body">${esc(b.name)}<small title="${b.count} creatures">${b.count}</small></span></label>`).join('');
+  }
+  $('books').querySelectorAll('input').forEach((box, i) => { box.checked = on(books[i]); });
+}
+/** Take these books, by key: the ones the roller starts with are kept as no choice. */
+function setSources(keys) {
+  const usual = bookList(window.Encounters).filter(b => b.usual).map(b => b.key);
+  sources = keys.length === usual.length && usual.every(k => keys.includes(k)) ? null : keys;
+  try {
+    if (!sources) localStorage.removeItem(SOURCES_KEY);
+    else if (sources.length) localStorage.setItem(SOURCES_KEY, JSON.stringify(sources));
+  } catch (err) { /* storage can be blocked */ }
+  renderSources(window.Encounters);
+  encounterSettings();
+}
+$('sources').addEventListener('toggle', () => { if ($('sources').open && !isRoller(window.Encounters)) loadRoller().catch(() => {}); });
+$('books').addEventListener('change', () => setSources([...$('books').querySelectorAll('input:checked')].map(box => box.value)));
+$('sourceLinks').addEventListener('click', e => {
+  const pick = e.target.dataset.books;
+  if (pick) setSources(bookList(window.Encounters).filter(b => (pick === 'default' ? b.usual : pick === 'all' || b.edition === pick)).map(b => b.key));
+});
 const difficultiesOn = () => difficultyBoxes.filter(box => box.checked).map(box => box.value);
 /** What keeps an encounter from being rolled, in words, or ''. */
-const notReady = () => (!HexMap.parseParty($('party').value) ? 'The party levels in Encounters are not valid.' : !difficultiesOn().length ? 'No difficulties are selected in Encounters.' : '');
+const notReady = () => (!HexMap.parseParty($('party').value) ? 'The party levels in Encounters are not valid.' : !difficultiesOn().length ? 'No difficulties are selected in Encounters.' : sources && !sources.length ? 'No sources are selected in Encounters.' : '');
 function encounterSettings() {
   const party = HexMap.parseParty($('party').value), on = difficultiesOn();
   if (party) $('party').value = party.join(', ');
   $('party').setAttribute('aria-invalid', String(!party));
   $('partyError').textContent = party ? '' : 'Use 1 to 12 levels, each from 1 to 20.';
   $('needDifficulty').hidden = on.length > 0;
+  $('needSource').hidden = !sources || sources.length > 0;
   const tool = $('encounterChips').querySelector('.chip');
   tool.classList.toggle('blocked', !!notReady()); tool.title = notReady();
   for (const el of $('encounterList').querySelectorAll('.reroll')) { el.disabled = !!notReady(); el.title = notReady(); }
@@ -816,6 +881,7 @@ async function rollFor({ col, row }) {
   let E;
   try { E = await loadRoller(); } catch (err) { return; } // (the column says so)
   if (!HexMap.inside(map, col, row)) return;
+  if (sources) ask.books = sources; // (a list the roller has been here to check, see renderSources)
   const code = HexMap.rollEncounter(E, map, col, row, ask);
   if (!code) { say(`The Encounter Roller found nothing that fits hex ${HexMap.label(col, row)}. Click it to try again.`); return; }
   commit(HexMap.setEncounter(map, col, row, code));
@@ -828,22 +894,24 @@ const encounterCard = (E, key, code) => {
   try { r = E.roll(code); } catch (err) { /* a code this roller cannot read */ }
   const e = r && r.encounter;
   const safe = url => (/^https:\/\//.test(url) ? url : '');
+  const old = HexMap.outOfDate(map, col, row);
   const word = k => k[0].toUpperCase() + k.slice(1);
   const body = !e ? '<p>The Encounter Roller could not read this encounter.</p>'
     : `<p><b>${esc(e.theme ? e.theme.name : r.type.name)}</b></p><ul>${e.groups.map(({ count: n, monster: m }) => `<li>${n}\u00d7 ${safe(m.url) ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.name)}</a>` : esc(m.name)} <small>CR ${esc(m.cr)}, ${esc(m.source)}</small></li>`).join('')}</ul>`
-      + `<p>${e.total.toLocaleString('en-US')} XP, ${esc(e.difficulty)}</p><p><small>Habitat: ${esc(r.settings.envs.map(word).join(', ') || 'Any')}</small></p>${r.spot ? `<p><small>${esc(r.spot.name)}</small></p>` : ''}`;
-  return `<li data-col="${col}" data-row="${row}"><h3>${place ? `${esc(place.name)}, ` : ''}Hex ${no}</h3>${body}<p class="code">Seed: <span>${esc(code)}</span></p>`
+      + `<p>${e.total.toLocaleString('en-US')} XP, ${esc(e.difficulty)}</p>${old ? '' : `<p><small>Habitat: ${esc(r.settings.envs.map(word).join(', ') || 'Any')}</small></p>`}${r.spot ? `<p><small>${esc(r.spot.name)}</small></p>` : ''}`;
+  return `<li data-col="${col}" data-row="${row}"><h3>${place ? `${esc(place.name)}, ` : ''}Hex ${no}</h3>${old ? `<p class="stale">Out of date: rolled for ${old.map(word).join(', ')}, and this hex is now ${HexMap.habitatsOf(map, col, row).map(word).join(', ')}.</p>` : ''}${body}<p class="code">Seed: <span>${esc(code)}</span></p>`
     + `<button type="button" class="link-btn reroll" aria-label="Reroll the encounter in hex ${no}">Reroll</button> <button type="button" class="link-btn remove" aria-label="Remove the encounter in hex ${no}">Remove</button>`
     + `${e ? ` <a class="link-btn" href="https://encounter.duckweed.dev/dist/#${esc(encodeURI(code))}" target="_blank" rel="noopener" title="Open this encounter in the Encounter Roller. Your settings there stay as they are." aria-label="Open the encounter in hex ${no} in the Encounter Roller">Open in roller</a>` : ''}</li>`;
 };
 let shownEncounters = ''; // what the list was last drawn from
 function renderEncounters(failed = false) {
   const list = Object.entries(map.encounters).reverse(), E = isRoller(window.Encounters) ? window.Encounters : null;
-  if (list.length && !E && !failed) loadRoller().catch(() => {});
+  if (E) renderSources(E);
+  if ((list.length || sources) && !E && !failed) loadRoller().catch(() => {});
   const note = E ? (list.length ? '' : 'No encounters yet. Choose Roll an encounter, then click a hex.')
     : failed ? 'The Encounter Roller could not be reached. <button type="button" class="link-btn" id="tryRoller">Try again</button>' : list.length ? 'Loading the Encounter Roller.' : 'No encounters yet. Choose Roll an encounter, then click a hex.';
   if ($('rollerNote').innerHTML !== note) $('rollerNote').innerHTML = note;
-  const from = JSON.stringify([!!E, list, list.map(([key]) => (map.places.find(p => HexMap.at(p.col, p.row) === key) || {}).name)]);
+  const from = JSON.stringify([!!E, list, list.map(([key]) => { const h = key.split(',').map(Number); return HexMap.outOfDate(map, ...h) && HexMap.habitatsOf(map, ...h); }), list.map(([key]) => (map.places.find(p => HexMap.at(p.col, p.row) === key) || {}).name)]);
   if (from !== shownEncounters) { shownEncounters = from; $('encounterList').innerHTML = E ? list.map(([key, code]) => encounterCard(E, key, code)).join('') : ''; }
   encounterSettings();
 }
@@ -856,8 +924,8 @@ $('encounterList').addEventListener('click', e => {
 /** The small swords on the hexes that have an encounter. */
 function drawFights() {
   $('fightLayer').innerHTML = Object.keys(map.encounters).map(key => {
-    const p = HexMap.center(...key.split(',').map(Number), R);
-    return `<g class="fight" transform="translate(${p.x - 35} ${p.y.toFixed(2)})"><circle r="9.5"/><g transform="translate(-6 -6) scale(.5)">${SWORD}</g></g>`;
+    const h = key.split(',').map(Number), p = HexMap.center(...h, R);
+    return `<g class="fight${HexMap.outOfDate(map, ...h) ? ' stale' : ''}" transform="translate(${p.x - 35} ${p.y.toFixed(2)})"><circle r="9.5"/><g class="sword" transform="translate(-6 -6) scale(.5)">${SWORD}</g><text y="7">!</text></g>`;
   }).join('');
 }
 
@@ -1167,7 +1235,7 @@ function render() {
 function describe({ col, row }) {
   const t = map.terrain[HexMap.at(col, row)], place = HexMap.placeAt(map, col, row);
   const has = kind => HexMap.linksOf(map, col, row, kind).some(key => map[HexMap.LINES[kind].field][key]);
-  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.LOOKS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('trail') ? ', trail' : ''}${has('river') ? ', river' : ''}${map.encounters[HexMap.at(col, row)] ? ', encounter' : ''}`;
+  return `Hex ${HexMap.label(col, row)}: ${place ? `${place.name}, ` : ''}${t ? HexMap.LOOKS[t].label.toLowerCase() : 'blank'}${has('road') ? ', road' : ''}${has('trail') ? ', trail' : ''}${has('river') ? ', river' : ''}${map.encounters[HexMap.at(col, row)] ? `, encounter${HexMap.outOfDate(map, col, row) ? ' (out of date)' : ''}` : ''}`;
 }
 function moveCursor(h) {
   cursor = h;
@@ -1188,7 +1256,7 @@ function mark({ col, row }) {
   if (map === before) return;
   drawHex(col, row);
   if (map.places !== before.places) drawPlaces();
-  if (map.encounters !== before.encounters) drawFights();
+  if (map.encounters !== before.encounters || (map.terrain !== before.terrain && Object.keys(map.encounters).length)) drawFights(); // (new terrain can put one out of date)
   const wet = m => m.terrain[HexMap.at(col, row)] === 'water';
   if (Object.values(HexMap.LINES).some(({ field }) => map[field] !== before[field]) || wet(map) !== wet(before)) drawLines(); // (rivers flow into water)
 }

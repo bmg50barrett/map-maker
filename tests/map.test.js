@@ -401,6 +401,27 @@ test('rolling asks the roller for the hex, and rolls again when nothing fits', (
   for (let i = 0; i < 60; i++) go(() => ({ ok: true }));
   assert.deepStrictEqual([...new Set(asked.map((o) => o.difficulty))].sort(), ['high', 'low']);
 });
+test('the chosen books go to the roller', () => {
+  const asked = [];
+  const E = { roll: (o) => { asked.push(o.books); return { code: 'C1.x', encounter: { ok: true } }; } };
+  M.rollEncounter(E, M.create(), 1, 1, { levels: [3], difficulties: ['low'], books: ['ToB1'] });
+  M.rollEncounter(E, M.create(), 1, 1, { levels: [3], difficulties: ['low'] });
+  assert.deepStrictEqual(asked, [['ToB1'], undefined]);
+});
+test('an encounter is out of date when its hex no longer has the habitats it was rolled for', () => {
+  const on = (env, t) => M.outOfDate(M.setEncounter(M.paint(M.create(), 1, 1, t), 1, 1, `C1.3.1100..f.1..shapes..${env}.h3`), 1, 1);
+  for (const [env, t] of [['grassland', null], ['grassland', 'farmland'], ['forest', 'jungle'], ['forest', 'forestedHills'], ['hill', 'badlands'], ['forest+hill', 'forestedHills'], ['underwater', 'water']]) assert.strictEqual(on(env, t), null, `${env} on ${t}`);
+  assert.deepStrictEqual([on('grassland', 'water'), on('desert+hill', 'desert')], [['grassland'], ['desert', 'hill']]);
+  // the sea round it matters too: a shore fight is out of date once there is no shore
+  const shore = M.setEncounter(M.fillBlank(M.paint(M.create(5, 5), 2, 1, 'desert'), 'water'), 2, 2, 'C1.3.1100..f.1..shapes..coastal+underwater.h3');
+  assert.strictEqual(M.outOfDate(shore, 2, 2), null);
+  const sea = M.paint(shore, 2, 1, 'water');
+  assert.deepStrictEqual(M.outOfDate(sea, 2, 2), ['coastal', 'underwater']);
+  assert.strictEqual(sea.encounters['2,2'], shore.encounters['2,2'], 'and it is kept');
+  assert.deepStrictEqual(M.outOfDate(M.parseLink(M.toLink(sea)), 2, 2), ['coastal', 'underwater'], 'also from a link');
+  // no encounter, or a code that names no habitat
+  assert.deepStrictEqual([M.outOfDate(M.create(), 1, 1), M.outOfDate(M.setEncounter(M.create(), 1, 1, 'C1.a'), 1, 1)], [null, null]);
+});
 test('encounters stay with the map: links, erasing, resizing, the newest last', () => {
   const code = 'C1.3-3-3-3.1100..f.1kvy199.tt.shapes..forest+hill.h';
   let m = M.setEncounter(M.setEncounter(M.create(), 1, 1, code), 9, 9, 'C1.b');

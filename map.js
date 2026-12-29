@@ -223,14 +223,25 @@
     const shore = () => links(map).nodes.road[at(col, row)].some((l) => !isExit(l.to) && map.terrain[l.to] !== 'water');
     return list.includes('water') && !shore() ? all.filter((h) => h !== 'coastal') : all;
   }
+  /** The habitats a hex's encounter was rolled for (they are in its seed code), when the hex no longer has all of them, else null:
+      its terrain has changed, and some of the creatures may not live there now. A change that keeps the habitats (farmland to
+      grassland, hills to forested hills) leaves the encounter as good as it was. */
+  function outOfDate(map, col, row) {
+    const code = map.encounters[at(col, row)];
+    const rolled = code ? (code.split('.')[9] || '').split('+').filter(Boolean) : [];
+    if (!rolled.length) return null;
+    const now = habitatsOf(map, col, row);
+    return rolled.every((h) => now.includes(h)) ? null : rolled;
+  }
   /**
    * Have the Encounter Roller roll one encounter for a hex, by its habitats, and give its seed code (E.roll(code) shows it), or null
    * when nothing fits. It is one of the `difficulties` (low, moderate, high), at random, from the roller's Random encounter
    * table, as a room of Dungeon Drafter's is. A roll that fits nothing, or only a crowd, is made again with the roller's
-   * reroll, which is part of the code.
+   * reroll, which is part of the code. `books` are the source books to draw from (the roller's keys; none: its starting ones).
    */
-  function rollEncounter(E, map, col, row, { levels, difficulties }, random = Math.random) {
+  function rollEncounter(E, map, col, row, { levels, difficulties, books }, random = Math.random) {
     const ask = { levels, difficulty: difficulties[Math.floor(random() * difficulties.length)], area: 'certain', table: 'shapes', env: habitatsOf(map, col, row), habitats: 3, seed: Math.floor(random() * 2 ** 32) };
+    if (books) ask.books = books;
     let got = null;
     for (let ops = ''; ops.length <= 5; ops += 't') {
       const r = E.roll({ ...ask, ops });
@@ -834,7 +845,7 @@
     LINK_VERSION, DEFAULT_SIZE, MAX_SIZE, MAX_NAME, TERRAINS, STACKS, LOOKS, PLACES, LINES, at, label, isSize, inside, create, placeAt, marked, paint, terrainsAt, lay, lift, fillBlank,
     addPlace, renamePlace, removePlace, erase, resize, center, extent, corners, hexAt, toLink, parseLink,
     linksOf, isExit, addLines, removeLines, spotAt, spotNear, route, stepFrom, lineNear, roadPaths, riverPaths,
-    TRAVEL, DEFAULT_MILES, MAX_MILES, MAX_HOURS, hoursFor, setMiles, setHours, travel, HABITATS, habitatsOf, setEncounter, rollEncounter, parseParty,
+    TRAVEL, DEFAULT_MILES, MAX_MILES, MAX_HOURS, hoursFor, setMiles, setHours, travel, HABITATS, habitatsOf, outOfDate, setEncounter, rollEncounter, parseParty,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = HexMap;
   else window.HexMap = HexMap;
