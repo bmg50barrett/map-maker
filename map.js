@@ -227,10 +227,10 @@
    * Have the Encounter Roller roll one encounter for a hex, by its habitats, and give its seed code (E.roll(code) shows it), or null
    * when nothing fits. It is one of the `difficulties` (low, moderate, high), at random, from the roller's Random encounter
    * table, as a room of Dungeon Drafter's is. A roll that fits nothing, or only a crowd, is made again with the roller's
-   * reroll, which is part of the code. `habitats: 2` is the roller's filled-in habitats, with no land people underwater.
+   * reroll, which is part of the code.
    */
   function rollEncounter(E, map, col, row, { levels, difficulties }, random = Math.random) {
-    const ask = { levels, difficulty: difficulties[Math.floor(random() * difficulties.length)], area: 'certain', table: 'shapes', env: habitatsOf(map, col, row), habitats: 2, seed: Math.floor(random() * 2 ** 32) };
+    const ask = { levels, difficulty: difficulties[Math.floor(random() * difficulties.length)], area: 'certain', table: 'shapes', env: habitatsOf(map, col, row), habitats: true, seed: Math.floor(random() * 2 ** 32) };
     let got = null;
     for (let ops = ''; ops.length <= 5; ops += 't') {
       const r = E.roll({ ...ask, ops });
