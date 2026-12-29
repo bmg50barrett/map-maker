@@ -169,7 +169,7 @@
   .encounters p { margin: 2px 0 0; }
   .encounters ul { margin: 6px 0; padding: 0; list-style: none; }
   .encounters ul li { padding: 0; border: 0; }
-  .encounters a { color: inherit; text-decoration-color: var(--gold); text-underline-offset: 3px; }
+  .encounters a:not(.link-btn) { color: inherit; text-decoration-color: var(--gold); text-underline-offset: 3px; }
   .encounters small { font-size: 15px; color: var(--muted); }
   .encounters .code { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
   .encounters .code span { user-select: all; }
@@ -833,7 +833,8 @@ const encounterCard = (E, key, code) => {
     : `<p><b>${esc(e.theme ? e.theme.name : r.type.name)}</b></p><ul>${e.groups.map(({ count: n, monster: m }) => `<li>${n}\u00d7 ${safe(m.url) ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.name)}</a>` : esc(m.name)} <small>CR ${esc(m.cr)}, ${esc(m.source)}</small></li>`).join('')}</ul>`
       + `<p>${e.total.toLocaleString('en-US')} XP, ${esc(e.difficulty)}</p><p><small>Habitat: ${esc(r.settings.envs.map(word).join(', ') || 'Any')}</small></p>${r.spot ? `<p><small>${esc(r.spot.name)}</small></p>` : ''}`;
   return `<li data-col="${col}" data-row="${row}"><h3>${place ? `${esc(place.name)}, ` : ''}Hex ${no}</h3>${body}<p class="code">Seed: <span>${esc(code)}</span></p>`
-    + `<button type="button" class="link-btn reroll" aria-label="Reroll the encounter in hex ${no}">Reroll</button> <button type="button" class="link-btn remove" aria-label="Remove the encounter in hex ${no}">Remove</button></li>`;
+    + `<button type="button" class="link-btn reroll" aria-label="Reroll the encounter in hex ${no}">Reroll</button> <button type="button" class="link-btn remove" aria-label="Remove the encounter in hex ${no}">Remove</button>`
+    + `${e ? ` <a class="link-btn" href="https://encounter.duckweed.dev/dist/#${esc(encodeURI(code))}" target="_blank" rel="noopener" title="Open this encounter in the Encounter Roller. Your settings there stay as they are." aria-label="Open the encounter in hex ${no} in the Encounter Roller">Open in roller</a>` : ''}</li>`;
 };
 let shownEncounters = ''; // what the list was last drawn from
 function renderEncounters(failed = false) {
