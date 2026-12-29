@@ -82,6 +82,8 @@
     puzzle: { repo: 'puzzle-generator', page: 'index.html', web: 'https://puzzle.duckweed.dev/' },
     town: { repo: 'town-builder', page: 'index.html', web: 'https://town.duckweed.dev/' },
     map: { repo: 'map-maker', page: 'index.html', web: 'https://map.duckweed.dev/' },
+    trap: { repo: 'Trap-Generator', page: 'index.html', web: 'https://bmg50barrett.github.io/Trap-Generator/' },
+    crit: { repo: 'Critical-Hits-and-Misses', page: 'index.html', web: 'https://bmg50barrett.github.io/Critical-Hits-and-Misses/' },
   };
 
   /** The link to a tool: its sibling folder when this page is a local file inside one of the repos, else the web. */
