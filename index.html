@@ -203,7 +203,7 @@
     border: var(--stroke-frame-outer) solid var(--gold); outline: var(--stroke-frame-inner) solid var(--gold); outline-offset: calc(-1 * var(--space-frame-inset));
   }
   .share-toast[hidden] { display: none; }
-  .share-toast.fading { animation: shareToastFade 1s ease-in forwards; }
+  .share-toast.fading { animation: shareToastFade 4s ease-in forwards; }
   @keyframes shareToastFade { from { opacity: 1; } to { opacity: 0; } }
   /* the hex under the pointer at the left, the map's name in the middle, the zoom buttons at the right, under the main buttons */
   .map-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 0 16px; }
